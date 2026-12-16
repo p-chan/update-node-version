@@ -59,6 +59,33 @@ output_of() {
   [[ $body != *"v22.31.1"* ]]
   [[ $body == *"| [CVE-2026-0001](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases) | high | Example vulnerability with a \| pipe |"* ]]
   [[ $body != *"CVE-2026-0003"* ]]
+  [[ $body == *"| NSWG-COR-2 | low | Example overview without a description |"* ]]
+}
+
+@test "reports a security release between the current and new versions" {
+  echo 22.30.0 >.node-version
+  export INPUT_COOLDOWN=1
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 22.31.1 ]
+  [ "$(output_of security)" = true ]
+
+  body=$(output_of body)
+  [[ $body == *"This update includes a security release."* ]]
+  [[ $body != *"without waiting"* ]]
+}
+
+@test "does nothing while all newer releases are in the cooldown" {
+  echo 24.22.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.0 ]
+  [[ $output == *"Waiting for the 3-day cooldown: v24.22.1."* ]]
+  [ "$(output_of updated)" = false ]
 }
 
 @test "uses the latest release when the cooldown is 0" {
@@ -107,6 +134,21 @@ output_of() {
   [ "$(cat .node-version)" = 27.1.0 ]
 }
 
+@test "lists only releases since the current one when the major version changes" {
+  echo 24.22.0 >.node-version
+  export INPUT_TRACK=latest
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+  [ "$(output_of security)" = false ]
+
+  body=$(output_of body)
+  [[ $body == *"v27.1.0"* ]]
+  [[ $body != *"v27.0.0"* ]]
+}
+
 @test "never downgrades" {
   echo 27.1.0 >.node-version
   export INPUT_TRACK=lts
@@ -139,6 +181,15 @@ output_of() {
   [ "$status" -eq 0 ]
   [ "$(od -c .node-version)" = "$(printf 'v24.22.0\r\n' | od -c)" ]
   [ "$(output_of current-version)" = 24.20.0 ]
+}
+
+@test "keeps surrounding whitespace" {
+  printf '  24.20.0  \n\n' >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(od -c .node-version)" = "$(printf '  24.22.0  \n\n' | od -c)" ]
 }
 
 @test "keeps a file without a trailing newline" {
@@ -181,6 +232,24 @@ output_of() {
   [[ $output == *'Invalid version `24.11`'*'`24.22.1`'* ]]
 }
 
+@test "fails on a version with leading zeros" {
+  echo 24.08.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'Invalid version `24.08.0`'* ]]
+}
+
+@test "fails on a version with a carriage return inside" {
+  printf '24.2\r0.0\n' >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::Invalid version"* ]]
+}
+
 @test "fails on an alias and suggests the latest LTS release" {
   echo 'lts/*' >.node-version
 
@@ -220,6 +289,16 @@ output_of() {
   [[ $output == *'::error::Invalid cooldown `-1`'* ]]
 }
 
+@test "fails on a cooldown that is too large" {
+  echo 24.20.0 >.node-version
+  export INPUT_COOLDOWN=99999999999999999999
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::Invalid cooldown'* ]]
+}
+
 @test "fails when the file does not exist" {
   run "$main"
 
@@ -235,6 +314,45 @@ output_of() {
 
   [ "$status" -eq 1 ]
   [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+}
+
+@test "fails when the release index is not an array" {
+  echo 24.20.0 >.node-version
+  echo '{"message": "Not Found"}' >"$BATS_TEST_TMPDIR/error.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/error.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+}
+
+@test "still updates when the schedule is unavailable" {
+  echo 20.19.0 >.node-version
+  export UPDATE_NODE_VERSION_SCHEDULE_URL="file://$BATS_TEST_TMPDIR/missing.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $output == *"::warning::Failed to fetch the Node.js release schedule"* ]]
+  [ "$(cat .node-version)" = 20.20.0 ]
+  [ "$(output_of eol)" = false ]
+  [ "$(output_of eol-date)" = "" ]
+}
+
+@test "ignores unexpected contents in the optional data" {
+  echo 22.30.0 >.node-version
+  echo '{"v22": {"end": 1}}' >"$BATS_TEST_TMPDIR/schedule.json"
+  echo '{"1": {"cve": "CVE-2026-0001", "vulnerable": 22, "patched": ["^22.31.0"]}, "2": "broken"}' >"$BATS_TEST_TMPDIR/vulns.json"
+  export UPDATE_NODE_VERSION_SCHEDULE_URL="file://$BATS_TEST_TMPDIR/schedule.json"
+  export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 22.31.0 ]
+  [ "$(output_of eol-date)" = "" ]
+  [ "$(output_of cves)" = "[]" ]
 }
 
 @test "still updates when the vulnerability data is unavailable" {

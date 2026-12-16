@@ -1,7 +1,7 @@
 [
   {"version": "v28.0.0-alpha.0", "date": "2026-12-15", "lts": false, "security": false},
   {"version": "v27.1.0", "date": "2026-11-10", "lts": false, "security": false},
-  {"version": "v27.0.0", "date": "2026-10-20", "lts": false, "security": false},
+  {"version": "v27.0.0", "date": "2026-10-20", "lts": false, "security": true},
   {"version": "v26.15.1", "date": "2026-12-15", "lts": "Lithium", "security": false},
   {"version": "v26.15.0", "date": "2026-12-14", "lts": "Lithium", "security": true},
   {"version": "v26.14.0", "date": "2026-11-20", "lts": "Lithium", "security": false},

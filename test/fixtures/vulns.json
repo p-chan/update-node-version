@@ -11,7 +11,7 @@
     "cve": [],
     "vulnerable": "22.x",
     "patched": "^22.31.0",
-    "description": "Example vulnerability without a CVE",
+    "overview": "Example overview without a description\n\nMore details.",
     "severity": "low"
   },
   "3": {

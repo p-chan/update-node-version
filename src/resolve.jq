@@ -12,14 +12,24 @@
 
 def ver: ltrimstr("v") | split(".") | map(tonumber);
 def vstr: map(tostring) | join(".");
-def epoch: . + "T00:00:00Z" | fromdateiso8601;
+# Days since 1970-01-01 for a "YYYY-MM-DD" date. This avoids fromdateiso8601,
+# which needs strptime that some jq builds for Windows lack.
+def days:
+  (split("-") | map(tonumber)) as [$y, $m, $d]
+  | (if $m <= 2 then $y - 1 else $y end) as $y
+  | ($y / 400 | floor) as $era
+  | ($y - $era * 400) as $yoe
+  | (((153 * (if $m > 2 then $m - 3 else $m + 9 end) + 2) / 5 | floor) + $d - 1) as $doy
+  | ($yoe * 365 + ($yoe / 4 | floor) - ($yoe / 100 | floor) + $doy) as $doe
+  | $era * 146097 + $doe - 719468;
 
 # security-wg uses ranges such as "22.x || 24.x" and "^22.23.4 || ^24.22.1".
 # Other forms are ignored, because the data is only used to describe the update.
 def ranges: split("||") | map(gsub("^\\s+|\\s+$"; ""));
-def affects($v): (.vulnerable // "") | ranges | any(.[]; . == "\($v[0]).x");
+def affects($v): (.vulnerable // "") | tostring | ranges | any(.[]; . == "\($v[0]).x");
 def patched($v):
   (.patched // "")
+  | tostring
   | ranges
   | any(.[];
       test("^\\^[0-9]+\\.[0-9]+\\.[0-9]+$")
@@ -28,6 +38,7 @@ def patched($v):
 def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
 
 ($current | ver) as $cur
+| ($now / 86400 | floor) as $today
 | [$index[0][]
     | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
     | . + {v: (.version | ver)}] as $stable
@@ -36,24 +47,38 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
    else [$stable[] | .v[0]] | max
    end) as $major
 | [$stable[] | select(.v[0] == $major and .v > $cur)] as $newer
-| [$newer[] | select(.security or (.date | epoch) <= $now - $cooldown * 86400)] as $eligible
+| [$newer[] | select(.security or $today - (.date | days) >= $cooldown)] as $eligible
 | ($eligible | max_by(.v)) as $target
 | (if $target then $target.v else $cur end) as $new
-| ([$newer[] | select(.v <= $new)] | sort_by(.v)) as $releases
+# When the major version changes, older releases of the new major version are
+# not part of the update, so only releases since the current one are listed.
+| (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
+| ([$newer[]
+    | select(.v <= $new)
+    | select(.v == $new or ($currentDate != null and .date >= $currentDate))]
+   | sort_by(.v)) as $releases
 | ([$newer[] | select(.v > $new)] | sort_by(.v) | map(.version)) as $pending
 | any($releases[]; .security) as $security
-| ($target != null and $security and ($target.date | epoch) > $now - $cooldown * 86400) as $skippedCooldown
-| ($schedule[0]["v\($new[0])"].end // null) as $eolDate
-| ($eolDate != null and ($eolDate | epoch) <= $now) as $eol
+| ($target != null and $security and $today - ($target.date | days) < $cooldown) as $skippedCooldown
+# The schedule and the vulnerability data are optional, so unexpected contents are ignored.
+| ((try ($schedule[0]["v\($new[0])"].end | strings | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) catch null) // null) as $eolDate
+| ($eolDate != null and ($eolDate | days) <= $today) as $eol
 | (if $target then
      [$vulns[0] | to_entries[]
-       | .value + {key}
-       | select(affects($cur) and (patched($cur) | not) and patched($new))
+       | .key as $key
+       | .value
+       | select(type == "object")
+       | select(try (affects($cur) and (patched($cur) | not) and patched($new)) catch false)
        | {
-           ids: (if (.cve // []) | length > 0 then .cve else ["NSWG-COR-\(.key)"] end),
-           severity: (.severity // "unknown"),
-           description: (.description // ""),
-           url: (.ref // null)
+           ids: ([.cve[]? | strings] | if length > 0 then . else ["NSWG-COR-\($key)"] end),
+           severity: (.severity // "unknown" | tostring),
+           # Some entries have only an overview, whose first line works as a summary.
+           description: (
+             if (.description // "") != "" then .description | tostring
+             else .overview // "" | tostring | split("\n") | map(select(. != "")) | first // ""
+             end
+           ),
+           url: ((.ref | strings) // null)
          }]
    else [] end) as $cves
 | ($new | vstr) as $newVersion

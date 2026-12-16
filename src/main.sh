@@ -12,6 +12,11 @@ now=${UPDATE_NODE_VERSION_NOW:-$(date +%s)}
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+# jq for Windows writes CRLF, and command substitution keeps the CR.
+jq() {
+  command jq "$@" | tr -d '\r'
+}
+
 # Escapes a message for a workflow command.
 # Replacements are kept in variables, because bash 3.2 keeps quotes in them.
 escape() {
@@ -44,13 +49,13 @@ output() {
   fi
 }
 
-# Downloads JSON. The contents are checked too, because some curl versions
-# exit with 0 on errors when retrying.
+# Downloads JSON of the given type. The contents are checked too, because some
+# curl versions exit with 0 on errors when retrying.
 fetch() {
   rm -f "$2"
   curl --fail --silent --show-error --location --retry 3 --output "$2" "$1" &&
     [[ -s $2 ]] &&
-    jq -e 'type == "array" or type == "object"' "$2" >/dev/null 2>&1
+    jq -e --arg type "$3" 'type == $type' "$2" >/dev/null 2>&1
 }
 
 case $track in
@@ -58,8 +63,8 @@ major | lts | latest) ;;
 *) error "Invalid track \`$track\`. Use \`major\`, \`lts\` or \`latest\`." ;;
 esac
 
-if [[ ! $cooldown =~ ^[0-9]+$ ]]; then
-  error "Invalid cooldown \`$cooldown\`. Use a non-negative number of days."
+if [[ ! $cooldown =~ ^[0-9]{1,4}$ ]]; then
+  error "Invalid cooldown \`$cooldown\`. Use a number of days from 0 to 9999."
 fi
 cooldown=$((10#$cooldown))
 
@@ -70,16 +75,16 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! fetch "$index_url" "$tmp/index.json"; then
+if ! fetch "$index_url" "$tmp/index.json" array; then
   error "Failed to fetch the Node.js release index from $index_url."
 fi
 
-if ! fetch "$schedule_url" "$tmp/schedule.json"; then
+if ! fetch "$schedule_url" "$tmp/schedule.json" object; then
   warning "Failed to fetch the Node.js release schedule from $schedule_url. End-of-life is not checked."
   echo '{}' >"$tmp/schedule.json"
 fi
 
-if ! fetch "$vulns_url" "$tmp/vulns.json"; then
+if ! fetch "$vulns_url" "$tmp/vulns.json" object; then
   warning "Failed to fetch the Node.js vulnerability data from $vulns_url. Fixed vulnerabilities are not listed."
   echo '{}' >"$tmp/vulns.json"
 fi
@@ -91,11 +96,10 @@ raw=$(
 )
 raw=${raw%x}
 
-content=${raw//$'\r'/}
-content=${content#"${content%%[![:space:]]*}"}
+content=${raw#"${raw%%[![:space:]]*}"}
 content=${content%"${content##*[![:space:]]}"}
 
-if [[ ! $content =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+if [[ ! $content =~ ^v?((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
   suggestion=$(
     jq -r --arg content "$content" '
       def ver: ltrimstr("v") | split(".") | map(tonumber);

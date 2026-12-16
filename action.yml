@@ -21,7 +21,7 @@ inputs:
     default: major
   cooldown:
     description: >-
-      Days a release must age before it is used.
+      Days after its release date (UTC) before a release is used, from 0 to 9999.
       Security releases are used without waiting.
     required: false
     default: "3"

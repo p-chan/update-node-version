@@ -1,1 +1,122 @@
 # update-node-version
+
+A GitHub Action that updates the Node.js version in `.node-version` to the latest release, with a release cooldown and security-release awareness.
+
+- Pins an exact version such as `24.11.1`, so every developer and CI job uses the same Node.js
+- Waits a few days after a release before using it, but applies security releases right away
+- Lists the vulnerabilities an update fixes, and warns when the major version reaches end-of-life
+- Runs on Linux, macOS and Windows runners with only `bash`, `curl` and `jq`
+
+## Why
+
+A version such as `24` in `.node-version` resolves differently depending on the version manager and on what is installed or cached. Developers and CI can end up on different patch releases without noticing.
+
+Pinning the full version fixes this, but someone has to keep it up to date. This action does that for you: run it on a schedule and pass its outputs to an action that opens a pull request.
+
+## Usage
+
+```yaml
+name: Update Node.js
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        uses: p-chan/update-node-version@v1
+      - if: steps.update.outputs.updated == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-node-version
+          title: ${{ steps.update.outputs.title }}
+          commit-message: ${{ steps.update.outputs.title }}
+          body: ${{ steps.update.outputs.body }}
+          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+```
+
+> [!NOTE]
+> Pull requests created with `GITHUB_TOKEN` do not trigger other workflows. To run your CI on them, pass a GitHub App token or a personal access token to `peter-evans/create-pull-request`.
+
+## Inputs
+
+| Name | Default | Description |
+| --- | --- | --- |
+| `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
+| `track` | `major` | Which releases to follow. See [Tracks](#tracks). |
+| `cooldown` | `3` | Days a release must age before it is used. Security releases are used without waiting. |
+
+## Outputs
+
+| Name | Description |
+| --- | --- |
+| `updated` | Whether the file was updated (`true` or `false`). |
+| `current-version` | The version before the update, without a leading `v`. |
+| `new-version` | The version after the update, without a leading `v`. The same as `current-version` when not updated. |
+| `security` | Whether the update includes a security release (`true` or `false`). |
+| `cves` | A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`. |
+| `eol` | Whether the major version of `new-version` has reached end-of-life (`true` or `false`). |
+| `eol-date` | The end-of-life date of the major version of `new-version`, such as `2028-04-30`. |
+| `title` | A pull request title for the update. Empty when not updated. |
+| `body` | A pull request body in Markdown, with links to the releases and the fixed vulnerabilities. Empty when not updated. |
+
+## How it works
+
+### Tracks
+
+| Track | Updates to | Example from `22.x` when 24 is the newest LTS and 25 is the newest major |
+| --- | --- | --- |
+| `major` | The latest release of the current major version | The latest `22.x` |
+| `lts` | The latest release of the newest LTS major version | The latest `24.x` |
+| `latest` | The latest release of the newest major version, including non-LTS ones | The latest `25.x` |
+
+`major` never makes breaking changes, so you can merge its pull requests with confidence and upgrade the major version yourself. Pre-releases are always ignored, and the version is never downgraded.
+
+### Cooldown
+
+A release is used only after it is `cooldown` days old. If a release turns out to be broken, a fixed release usually follows within a few days, and the cooldown lets you skip the broken one.
+
+Security releases are the exception. When a newer release is a security release, the action updates to the newest release that is either a security release or past the cooldown. For example, with the default cooldown of 3 days:
+
+| Release | Released | Security release | |
+| --- | --- | --- | --- |
+| `24.10.0` | 30 days ago | No | Current |
+| `24.11.0` | 2 days ago | Yes | Updated to this one |
+| `24.11.1` | 1 day ago | No | Updated to in a later run |
+
+### End-of-life
+
+When the major version has reached end-of-life, the action still updates to its latest release, and it also prints a warning and sets the `eol` output. The pull request body includes the warning too.
+
+### File format
+
+The file must contain a full version, `major.minor.patch`, optionally prefixed with `v`. The action keeps the leading `v`, surrounding whitespace and line endings as they are.
+
+Versions such as `24`, `24.11` and `lts/*` make the action fail, with a suggestion for a full version. They resolve to different releases on different machines, which this action aims to prevent.
+
+### Data sources
+
+| Data | Source |
+| --- | --- |
+| Releases and security releases | [Node.js release index](https://nodejs.org/dist/index.json) |
+| End-of-life dates | [Node.js release schedule](https://github.com/nodejs/Release/blob/main/schedule.json) |
+| Vulnerabilities | [Node.js Security Working Group](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json) |
+
+The release index is required. If the other sources are unavailable, the action prints a warning and continues without them.
+
+## Requirements
+
+`bash`, `curl` and `jq`. They are preinstalled on GitHub-hosted runners. On self-hosted runners, install them first.
+
+## License
+
+[MIT](LICENSE)

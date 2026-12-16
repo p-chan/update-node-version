@@ -1,5 +1,7 @@
 # update-node-version
 
+English | [日本語](README.ja.md)
+
 A GitHub Action that updates the Node.js version in `.node-version` to the latest release, with a release cooldown and security-release awareness.
 
 - Pins an exact version such as `24.11.1`, so every developer and CI job uses the same Node.js

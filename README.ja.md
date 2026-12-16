@@ -1,0 +1,132 @@
+# update-node-version
+
+[English](README.md) | 日本語
+
+`.node-version` に書かれた Node.js のバージョンを最新のリリースへ更新する GitHub Action です。リリース直後の採用を見送る cooldown と、セキュリティリリースの判定を備えています。
+
+- `24.11.1` のように完全なバージョンで固定するので、開発者も CI も同じ Node.js を使えます
+- リリースから数日待ってから採用し、セキュリティリリースだけはすぐに採用します
+- 更新で修正される脆弱性を一覧にし、メジャーバージョンがサポート終了（EOL）になると警告します
+- Dependabot のように、major、minor、patch のどれが上がったかを出力します
+- Linux ランナーで、`bash`、`curl`、`jq` だけで動きます
+
+## 背景
+
+`.node-version` に `24` のように書くと、どのバージョンになるかはバージョンマネージャーや、インストール済み・キャッシュ済みのバージョンによって変わります。開発者や CI が、気づかないうちに別々のパッチバージョンを使うことになります。
+
+完全なバージョンで固定すればこれは防げますが、誰かが更新し続けなければなりません。この Action がその更新を担います。定期実行し、出力を PR を作る Action に渡してください。
+
+## 使い方
+
+```yaml
+name: Update Node.js
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        uses: p-chan/update-node-version@v1
+      - if: steps.update.outputs.updated == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-node-version
+          title: ${{ steps.update.outputs.title }}
+          commit-message: ${{ steps.update.outputs.title }}
+          body: ${{ steps.update.outputs.body }}
+          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+```
+
+> [!NOTE]
+> `GITHUB_TOKEN` で PR を作るには、リポジトリか Organization の設定の Actions > General で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
+>
+> `GITHUB_TOKEN` で作った PR のワークフローは、承認されるまで実行されません。承認なしで CI を実行するには、`peter-evans/create-pull-request` に GitHub App のトークンか Personal Access Token を渡してください。
+
+## 入力
+
+| 名前 | 既定値 | 説明 |
+| --- | --- | --- |
+| `path` | `.node-version` | バージョンを書いたファイルのパスです。`.nvmrc` など、同じ形式のファイルにも使えます。 |
+| `track` | `major` | どのリリースを追いかけるかです。[追従方針](#追従方針)を参照してください。 |
+| `cooldown` | `3` | リリース日（UTC）から何日たったら採用するかです。0 から 9999 まで指定できます。セキュリティリリースは待たずに採用します。 |
+
+## 出力
+
+| 名前 | 説明 |
+| --- | --- |
+| `updated` | ファイルを更新したかどうか（`true` か `false`）です。 |
+| `current-version` | 更新前のバージョンです。先頭の `v` は付きません。 |
+| `new-version` | 更新後のバージョンです。先頭の `v` は付きません。更新しなかったときは `current-version` と同じです。 |
+| `update-type` | バージョンのどこが上がったか（`major`、`minor`、`patch`）です。更新しなかったときは空です。 |
+| `security` | 更新にセキュリティリリースが含まれるか、既知の脆弱性が修正されるかどうか（`true` か `false`）です。 |
+| `cves` | 更新で修正される脆弱性の JSON 配列です。各要素は `ids`、`severity`、`description`、`url` を持ちます。 |
+| `eol` | `new-version` のメジャーバージョンがサポート終了になっているかどうか（`true` か `false`）です。 |
+| `eol-date` | `new-version` のメジャーバージョンのサポート終了日です。例：`2028-04-30` |
+| `title` | 更新用の PR のタイトルです。更新しなかったときは空です。 |
+| `body` | 更新用の PR の本文（Markdown）です。各リリースと修正される脆弱性へのリンクを含みます。更新しなかったときは空です。 |
+
+## 仕組み
+
+### 追従方針
+
+| `track` | 更新先 | `22.x` からの例（最新の LTS が 24、最新のメジャーが 25 の場合） |
+| --- | --- | --- |
+| `major` | 今のメジャーバージョンの最新 | 最新の `22.x` |
+| `lts` | 最も新しい LTS のメジャーバージョンの最新 | 最新の `24.x` |
+| `latest` | 最も新しいメジャーバージョンの最新（LTS でないものも含む） | 最新の `25.x` |
+
+`major` は互換性が壊れる変更を含まないので、PR を安心してマージでき、メジャーバージョンは自分で上げられます。`lts` と `latest` はメジャーバージョンを上げるので、互換性が壊れる変更を含むことがあります。その PR はメジャーアップデートとしてレビューしてください。
+
+Node.js 27 以降は、すべてのメジャーバージョンが最初のリリースから約半年で LTS になります。`latest` は新しいメジャーバージョンがリリースされた時点で、`lts` は LTS になった時点で上がります。
+
+`27.0.0-alpha.0.3.0` のような Alpha 版を含め、プレリリースはすべて無視します。バージョンを下げることもありません。
+
+### cooldown
+
+リリースは、リリース日（UTC）から `cooldown` 日たってから採用します。不具合のあるリリースが出ても、修正版はたいてい数日以内に出るので、cooldown の間に不具合のあるリリースを飛ばせます。
+
+ただし、セキュリティリリースは例外です。新しいリリースにセキュリティリリースがあれば、「セキュリティリリース」か「cooldown を過ぎたリリース」のうち最も新しいものへ更新します。たとえば cooldown が既定の 3 日の場合は、次のようになります。
+
+| リリース | リリース日 | セキュリティリリース | |
+| --- | --- | --- | --- |
+| `24.10.0` | 30 日前 | いいえ | 現在のバージョン |
+| `24.11.0` | 2 日前 | はい | これに更新する |
+| `24.11.1` | 1 日前 | いいえ | 後の実行で更新する |
+
+### サポート終了
+
+メジャーバージョンがサポート終了になっていても、そのメジャーバージョンの最新へは更新します。あわせて警告を出し、`eol` を `true` にします。PR の本文にも警告を載せます。
+
+### ファイルの形式
+
+ファイルには、先頭にゼロのない `major.minor.patch` の完全なバージョンを書きます。先頭に `v` を付けてもかまいません。先頭の `v`、前後の空白、改行コードは元のまま残します。
+
+`24`、`24.11`、`lts/*` のような書き方では、完全なバージョンの例を示して失敗します。これらは環境によって別のリリースを指すことになり、この Action が防ぎたいことそのものだからです。
+
+### データの取得元
+
+| データ | 取得元 |
+| --- | --- |
+| リリースとセキュリティリリース | [Node.js のリリース一覧](https://nodejs.org/dist/index.json) |
+| サポート終了日 | [Node.js のリリーススケジュール](https://github.com/nodejs/Release/blob/main/schedule.json) |
+| 脆弱性 | [Node.js Security Working Group](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json) |
+
+リリース一覧は必須です。ほかの取得元が使えないときは、警告を出してそのデータなしで続けます。
+
+## 必要な環境
+
+`bash`、`curl`、`jq` がある Linux ランナーが必要です。GitHub が提供する Linux ランナーにはインストール済みです。self-hosted ランナーでは先にインストールしてください。Linux 以外のランナーには対応しておらず、実行すると失敗します。
+
+## ライセンス
+
+[MIT](LICENSE)

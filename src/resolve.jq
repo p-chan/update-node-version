@@ -27,6 +27,8 @@ def days:
 # Other forms are ignored, because the data is only used to describe the update.
 def ranges: split("||") | map(gsub("^\\s+|\\s+$"; ""));
 def affects($v): (.vulnerable // "") | tostring | ranges | any(.[]; . == "\($v[0]).x");
+# Whether every range is understood, so that not matching means not affected.
+def understood: (.vulnerable // "") | tostring | ranges | all(.[]; test("^[0-9]+\\.x$"));
 def patched($v):
   (.patched // "")
   | tostring
@@ -49,17 +51,18 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
 | (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
 # When the major version changes, releases of the new major version up to the
 # release date of the current version are not newer than the current one. Their
-# fixes are usually in the current version too, released on the same day.
+# fixes are usually in the current version too, released on the same day, so
+# they are not reported as security releases. They still skip the cooldown, so
+# the update does not go back to a release without those fixes.
 | [$stable[]
    | select(.v[0] == $major and .v > $cur)
    | . + {later: ($major == $cur[0] or $currentDate == null or .date > $currentDate)}] as $newer
-| [$newer[] | select((.security and .later) or $today - (.date | days) >= $cooldown)] as $eligible
+| [$newer[] | select(.security or $today - (.date | days) >= $cooldown)] as $eligible
 | ($eligible | max_by(.v)) as $target
 | (if $target then $target.v else $cur end) as $new
 | ([$newer[] | select(.v <= $new and (.later or .v == $new))] | sort_by(.v)) as $releases
 | ([$newer[] | select(.v > $new)] | sort_by(.v) | map(.version)) as $pending
-| any($releases[]; .security and .later) as $security
-| ($target != null and $security and $today - ($target.date | days) < $cooldown) as $skippedCooldown
+| ($target != null and $target.security and $today - ($target.date | days) < $cooldown) as $skippedCooldown
 # The schedule and the vulnerability data are optional, so unexpected contents
 # are ignored. Type checks are used instead of try, which catches errors from
 # later in the program in jq 1.6.
@@ -73,7 +76,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
        | .value
        | select(type == "object")
        # Moving to a major version that is not affected also fixes a vulnerability.
-       | select(affects($cur) and (patched($cur) | not) and ((affects($new) | not) or patched($new)))
+       | select(affects($cur) and (patched($cur) | not) and ((understood and (affects($new) | not)) or patched($new)))
        | {
            ids: ([.cve[]? | strings] | if length > 0 then . else ["NSWG-COR-\($key)"] end),
            severity: (.severity // "unknown" | tostring),
@@ -86,6 +89,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
            url: ((.ref | strings) // null)
          }]
    else [] end) as $cves
+| (any($releases[]; .security and .later) or ($cves | length) > 0) as $security
 | ($new | vstr) as $newVersion
 | {
     updated: ($target != null),
@@ -103,7 +107,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
       [
         "Update Node.js in `\($path)` from `\($current)` to `\($newVersion)`.",
         (if $security then
-          "> [!IMPORTANT]\n> This update includes a security release."
+          "> [!IMPORTANT]\n> This update includes security fixes."
           + (if $skippedCooldown then " It is applied without waiting for the \($cooldown)-day cooldown." else "" end)
         else empty end),
         (if $eol then

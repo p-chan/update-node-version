@@ -73,7 +73,7 @@ output_of() {
   [ "$(output_of security)" = true ]
 
   body=$(output_of body)
-  [[ $body == *"This update includes a security release."* ]]
+  [[ $body == *"This update includes security fixes."* ]]
   [[ $body != *"without waiting"* ]]
 }
 
@@ -136,16 +136,43 @@ output_of() {
   [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
 }
 
-@test "treats a security release from the same day as the current one as a normal release across major versions" {
+@test "does not report a security release from the same day as the current one across major versions" {
   echo 22.31.0 >.node-version
   export INPUT_TRACK=lts
 
   run "$main"
 
   [ "$status" -eq 0 ]
-  [ "$(cat .node-version)" = 26.14.0 ]
+  # 26.14.0 would lack the fixes of 22.31.0, so the same-day security release is used.
+  [ "$(cat .node-version)" = 26.15.0 ]
   [ "$(output_of security)" = false ]
-  [[ $output == *"Waiting for the 3-day cooldown: v26.15.0, v26.15.1."* ]]
+  [[ $(output_of body) != *"[!IMPORTANT]"* ]]
+}
+
+@test "reports fixed vulnerabilities as security across major versions" {
+  echo 22.30.0 >.node-version
+  export INPUT_TRACK=latest
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+  # Neither vulnerability affects 27.x.
+  [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
+  [ "$(output_of security)" = true ]
+}
+
+@test "does not count a vulnerability as fixed when its ranges are not understood" {
+  echo 22.30.0 >.node-version
+  export INPUT_TRACK=latest
+  echo '{"1": {"vulnerable": "22.x || >=27.0.0 <27.2.0", "patched": "^22.31.0"}}' >"$BATS_TEST_TMPDIR/vulns.json"
+  export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+  [ "$(output_of cves)" = "[]" ]
 }
 
 @test "updates to the newest major version with track latest, ignoring pre-releases" {
@@ -161,6 +188,8 @@ output_of() {
 @test "lists only releases since the current one when the major version changes" {
   echo 24.22.0 >.node-version
   export INPUT_TRACK=latest
+  echo '{}' >"$BATS_TEST_TMPDIR/vulns.json"
+  export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
 
   run "$main"
 
@@ -359,7 +388,18 @@ output_of() {
   run "$main"
 
   [ "$status" -eq 1 ]
-  [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+  [[ $output == *"::error::"*"release index"* ]]
+}
+
+@test "fails when the release index has no stable releases" {
+  echo 24.20.0 >.node-version
+  echo '[{"version": "v28.0.0-alpha.0", "date": "2026-12-15", "lts": false, "security": false}]' >"$BATS_TEST_TMPDIR/pre.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/pre.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::The Node.js release index from"*"has no stable releases."* ]]
 }
 
 @test "still updates when the schedule is unavailable" {

@@ -55,7 +55,7 @@ fetch() {
   rm -f "$2"
   curl --fail --silent --show-error --location --retry 3 --output "$2" "$1" &&
     [[ -s $2 ]] &&
-    jq -e --arg type "$3" 'type == $type and length > 0' "$2" >/dev/null 2>&1
+    jq -e --arg type "$3" 'type == $type' "$2" >/dev/null 2>&1
 }
 
 case $track in
@@ -77,6 +77,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 if ! fetch "$index_url" "$tmp/index.json" array; then
   error "Failed to fetch the Node.js release index from $index_url."
+fi
+
+if ! jq -e 'any(.[]; .version? | strings | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$tmp/index.json" >/dev/null; then
+  error "The Node.js release index from $index_url has no stable releases."
 fi
 
 if ! fetch "$schedule_url" "$tmp/schedule.json" object; then

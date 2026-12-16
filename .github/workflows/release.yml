@@ -1,34 +1,36 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}
+
 jobs:
-  update-major-tag:
-    if: ${{ !github.event.release.prerelease }}
+  release-please:
     runs-on: ubuntu-slim
     permissions:
       contents: write
+      issues: write
+      pull-requests: write
     steps:
+      - id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+
       - name: Point the major version tag to the release
+        if: ${{ steps.release.outputs.release_created }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+          MAJOR_TAG: v${{ steps.release.outputs.major }}
+          SHA: ${{ steps.release.outputs.sha }}
         run: |
-          if [[ ! $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Release tag must look like v1.2.3, but it is $TAG."
-            exit 1
-          fi
-          major="v${BASH_REMATCH[1]}"
-          sha=$(gh api "repos/$REPO/commits/$TAG" --jq .sha)
-
-          if gh api "repos/$REPO/git/ref/tags/$major" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$REPO/git/refs/tags/$major" -f sha="$sha" -F force=true >/dev/null
+          if gh api "repos/$REPO/git/ref/tags/$MAJOR_TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/tags/$MAJOR_TAG" -f sha="$SHA" -F force=true >/dev/null
           else
-            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$major" -f sha="$sha" >/dev/null
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$MAJOR_TAG" -f sha="$SHA" >/dev/null
           fi
-          echo "::notice::Pointed $major to $TAG ($sha)."
+          echo "::notice::Pointed $MAJOR_TAG to $SHA."

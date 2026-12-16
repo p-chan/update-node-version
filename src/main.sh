@@ -50,7 +50,7 @@ fetch() {
   rm -f "$2"
   curl --fail --silent --show-error --location --retry 3 --output "$2" "$1" &&
     [[ -s $2 ]] &&
-    jq -e --arg type "$3" 'type == $type' "$2" >/dev/null 2>&1
+    jq -e -s --arg type "$3" 'length == 1 and (.[0] | type == $type)' "$2" >/dev/null 2>&1
 }
 
 if [[ -n ${RUNNER_OS:-} && $RUNNER_OS != Linux ]]; then
@@ -111,7 +111,7 @@ if [[ ! $content =~ ^v?((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; 
       | (if any($stable[]; .v[0] == $requested) then $requested
          else [$stable[] | select(.lts != false) | .v[0]] | max end) as $major
       | [$stable[] | select(.v[0] == $major)] | max_by(.v) | .version // "" | ltrimstr("v")
-    ' "$tmp/index.json"
+    ' "$tmp/index.json" 2>/dev/null
   ) || suggestion=
   error "Invalid version \`$content\` in $file. Write a full version${suggestion:+ such as \`$suggestion\`} (major.minor.patch, optionally prefixed with \`v\`)."
 fi

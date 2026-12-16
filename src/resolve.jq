@@ -45,7 +45,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
 | ($now / 86400 | floor) as $today
 | [$index[0][]
     | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
-    | . + {v: (.version | ver)}] as $stable
+    | . + {v: (.version | ver), security: (.security == true)}] as $stable
 | (if $track == "major" then $cur[0]
    elif $track == "lts" then [$stable[] | select(.lts != false) | .v[0]] | max
    else [$stable[] | .v[0]] | max

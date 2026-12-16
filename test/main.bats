@@ -503,3 +503,25 @@ output_of() {
   [ "$(cat .node-version)" = 22.31.0 ]
   [ "$(output_of cves)" = "[]" ]
 }
+
+@test "treats only a boolean true as a security release" {
+  echo 24.21.0 >.node-version
+  echo '[{"version": "v24.22.0", "date": "2026-12-15", "lts": "Krypton", "security": "false"}, {"version": "v24.21.0", "date": "2026-11-01", "lts": "Krypton", "security": false}]' >"$BATS_TEST_TMPDIR/index.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(output_of updated)" = false ]
+}
+
+@test "fails when the release index has more than one JSON value" {
+  echo 24.20.0 >.node-version
+  { echo '[]'; cat "$fixtures/index.json"; } >"$BATS_TEST_TMPDIR/index.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+}

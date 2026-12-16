@@ -64,7 +64,7 @@ jobs:
 | `updated` | Whether the file was updated (`true` or `false`). |
 | `current-version` | The version before the update, without a leading `v`. |
 | `new-version` | The version after the update, without a leading `v`. The same as `current-version` when not updated. |
-| `security` | Whether the update includes a security release (`true` or `false`). |
+| `security` | Whether the update includes a security release or fixes a known vulnerability (`true` or `false`). |
 | `cves` | A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`. |
 | `eol` | Whether the major version of `new-version` has reached end-of-life (`true` or `false`). |
 | `eol-date` | The end-of-life date of the major version of `new-version`, such as `2028-04-30`. |

@@ -68,7 +68,7 @@ jobs:
 | `current-version` | The version before the update, without a leading `v`. |
 | `new-version` | The version after the update, without a leading `v`. The same as `current-version` when not updated. |
 | `update-type` | The part of the version that changed (`major`, `minor` or `patch`). Empty when not updated. |
-| `security` | Whether the update includes a security release released after the current version, or fixes a known vulnerability (`true` or `false`). When the major version changes, a security release of the new major version from the same day as the current version is not counted, because the current version already has its fixes. |
+| `security` | Whether the update includes a security release released after the current version, or fixes a known vulnerability (`true` or `false`). When the major version changes, security releases of the new major version released on or before the release date of the current version are not counted. Vulnerabilities they fix that affect the current version are still detected through `cves`. |
 | `cves` | A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`. |
 | `eol` | Whether the major version of `new-version` has reached end-of-life (`true` or `false`). |
 | `eol-date` | The end-of-life date of the major version of `new-version`, such as `2028-04-30`. |

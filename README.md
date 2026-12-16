@@ -45,7 +45,7 @@ jobs:
 ```
 
 > [!NOTE]
-> Pull requests created with `GITHUB_TOKEN` do not trigger other workflows. To run your CI on them, pass a GitHub App token or a personal access token to `peter-evans/create-pull-request`.
+> Workflow runs for pull requests created with `GITHUB_TOKEN` need approval before they start. To run your CI on them without approval, pass a GitHub App token or a personal access token to `peter-evans/create-pull-request`.
 
 ## Inputs
 
@@ -53,7 +53,7 @@ jobs:
 | --- | --- | --- |
 | `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
 | `track` | `major` | Which releases to follow. See [Tracks](#tracks). |
-| `cooldown` | `3` | Days a release must age before it is used. Security releases are used without waiting. |
+| `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
 
 ## Outputs
 
@@ -83,7 +83,7 @@ jobs:
 
 ### Cooldown
 
-A release is used only after it is `cooldown` days old. If a release turns out to be broken, a fixed release usually follows within a few days, and the cooldown lets you skip the broken one.
+A release is used only once `cooldown` days have passed since its release date in UTC. If a release turns out to be broken, a fixed release usually follows within a few days, and the cooldown lets you skip the broken one.
 
 Security releases are the exception. When a newer release is a security release, the action updates to the newest release that is either a security release or past the cooldown. For example, with the default cooldown of 3 days:
 
@@ -99,7 +99,7 @@ When the major version has reached end-of-life, the action still updates to its 
 
 ### File format
 
-The file must contain a full version, `major.minor.patch`, optionally prefixed with `v`. The action keeps the leading `v`, surrounding whitespace and line endings as they are.
+The file must contain a full version, `major.minor.patch` without leading zeros, optionally prefixed with `v`. The action keeps the leading `v`, surrounding whitespace and line endings as they are.
 
 Versions such as `24`, `24.11` and `lts/*` make the action fail, with a suggestion for a full version. They resolve to different releases on different machines, which this action aims to prevent.
 

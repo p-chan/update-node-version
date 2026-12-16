@@ -160,7 +160,10 @@ output_of() {
   # 26.14.0 would lack the fixes of 22.31.0, so the same-day security release is used.
   [ "$(cat .node-version)" = 26.15.0 ]
   [ "$(output_of security)" = false ]
-  [[ $(output_of body) != *"[!IMPORTANT]"* ]]
+
+  body=$(output_of body)
+  [[ $body != *"[!IMPORTANT]"* ]]
+  [[ $body == *'`26.15.0` is a security release, so it is applied without waiting for the 3-day cooldown.'* ]]
 }
 
 @test "reports fixed vulnerabilities as security across major versions" {
@@ -174,6 +177,29 @@ output_of() {
   # Neither vulnerability affects 27.x.
   [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
   [ "$(output_of security)" = true ]
+}
+
+@test "does not count a vulnerability as fixed when its patched ranges are not understood" {
+  echo 22.30.0 >.node-version
+  export INPUT_TRACK=latest
+  echo '{"1": {"vulnerable": "22.x", "patched": ">=22.30.0 <23.0.0 || ^27.0.0"}}' >"$BATS_TEST_TMPDIR/vulns.json"
+  export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(output_of cves)" = "[]" ]
+}
+
+@test "fails with a clear message on a malformed release index" {
+  echo 24.20.0 >.node-version
+  echo '[{"version": "v24.21.0"}, "broken"]' >"$BATS_TEST_TMPDIR/index.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::Failed to read the Node.js release data."* ]]
 }
 
 @test "does not count a vulnerability as fixed when its ranges are not understood" {

@@ -129,7 +129,7 @@ result=$(
     --slurpfile schedule "$tmp/schedule.json" \
     --slurpfile vulns "$tmp/vulns.json" \
     --from-file "$script_dir/resolve.jq"
-)
+) || error "Failed to read the Node.js release data. The data may be in an unexpected format."
 
 field() {
   jq -r "$1" <<<"$result"

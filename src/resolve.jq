@@ -27,8 +27,10 @@ def days:
 # Other forms are ignored, because the data is only used to describe the update.
 def ranges: split("||") | map(gsub("^\\s+|\\s+$"; ""));
 def affects($v): (.vulnerable // "") | tostring | ranges | any(.[]; . == "\($v[0]).x");
-# Whether every range is understood, so that not matching means not affected.
-def understood: (.vulnerable // "") | tostring | ranges | all(.[]; test("^[0-9]+\\.x$"));
+# Whether every range is understood, so that not matching a range is reliable.
+def understood:
+  ((.vulnerable // "") | tostring | ranges | all(.[]; test("^[0-9]+\\.x$")))
+  and ((.patched // "") | tostring | ranges | all(.[]; . == "" or test("^\\^[0-9]+\\.[0-9]+\\.[0-9]+$")));
 def patched($v):
   (.patched // "")
   | tostring
@@ -76,7 +78,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
        | .value
        | select(type == "object")
        # Moving to a major version that is not affected also fixes a vulnerability.
-       | select(affects($cur) and (patched($cur) | not) and ((understood and (affects($new) | not)) or patched($new)))
+       | select(understood and affects($cur) and (patched($cur) | not) and ((affects($new) | not) or patched($new)))
        | {
            ids: ([.cve[]? | strings] | if length > 0 then . else ["NSWG-COR-\($key)"] end),
            severity: (.severity // "unknown" | tostring),
@@ -116,6 +118,8 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
         (if $security then
           "> [!IMPORTANT]\n> This update includes security fixes."
           + (if $skippedCooldown then " It is applied without waiting for the \($cooldown)-day cooldown." else "" end)
+        elif $skippedCooldown then
+          "> [!NOTE]\n> `\($newVersion)` is a security release, so it is applied without waiting for the \($cooldown)-day cooldown. Its fixes are already in `\($current)`, which was released on the same day."
         else empty end),
         (if $eol then
           "> [!WARNING]\n> Node.js \($new[0]) reached end-of-life on \($eolDate) and no longer receives security updates. Consider upgrading to a supported major version."

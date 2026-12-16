@@ -13,7 +13,7 @@
 def ver: ltrimstr("v") | split(".") | map(tonumber);
 def vstr: map(tostring) | join(".");
 # Days since 1970-01-01 for a "YYYY-MM-DD" date. This avoids fromdateiso8601,
-# which needs strptime that some jq builds for Windows lack.
+# which depends on strptime of the platform.
 def days:
   (split("-") | map(tonumber)) as [$y, $m, $d]
   | (if $m <= 2 then $y - 1 else $y end) as $y

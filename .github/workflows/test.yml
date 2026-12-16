@@ -35,25 +35,8 @@ jobs:
           file-install: false
       - run: bats test
 
-  bats-bash-3:
-    # macOS ships bash 3.2 as /bin/bash.
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: brew install bats-core
-      - run: |
-          export PATH="/bin:$PATH"
-          bash --version
-          bats test
-
   e2e:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-slim, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

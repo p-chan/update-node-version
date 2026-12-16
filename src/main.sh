@@ -12,11 +12,6 @@ now=${UPDATE_NODE_VERSION_NOW:-$(date +%s)}
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-# jq for Windows writes CRLF, and command substitution keeps the CR.
-jq() {
-  command jq "$@" | tr -d '\r'
-}
-
 # Escapes a message for a workflow command.
 # Replacements are kept in variables, because bash 3.2 keeps quotes in them.
 escape() {
@@ -57,6 +52,10 @@ fetch() {
     [[ -s $2 ]] &&
     jq -e --arg type "$3" 'type == $type' "$2" >/dev/null 2>&1
 }
+
+if [[ -n ${RUNNER_OS:-} && $RUNNER_OS != Linux ]]; then
+  error "update-node-version supports only Linux runners, but this runner is $RUNNER_OS."
+fi
 
 case $track in
 major | lts | latest) ;;

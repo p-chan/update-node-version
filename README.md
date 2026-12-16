@@ -121,7 +121,7 @@ The release index is required. If the other sources are unavailable, the action 
 
 ## Requirements
 
-`bash`, `curl` and `jq`. They are preinstalled on GitHub-hosted runners. On self-hosted runners, install them first.
+A Linux runner with `bash`, `curl` and `jq`. They are preinstalled on GitHub-hosted Linux runners. On self-hosted runners, install them first. Other runners are not supported, and the action fails on them.
 
 ## License
 

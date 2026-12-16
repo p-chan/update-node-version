@@ -13,7 +13,7 @@ setup() {
   # 2026-12-16T00:00:00Z
   export UPDATE_NODE_VERSION_NOW=1797379200
 
-  unset INPUT_PATH INPUT_TRACK INPUT_COOLDOWN
+  unset INPUT_PATH INPUT_TRACK INPUT_COOLDOWN RUNNER_OS
 }
 
 # Prints the value of an output, including multiline values.
@@ -320,6 +320,17 @@ output_of() {
   [ "$status" -eq 0 ]
   [[ $output == *"::warning::Node.js 24.99.0 is not found in the release index."* ]]
   [ "$(output_of updated)" = false ]
+}
+
+@test "fails on a runner other than Linux" {
+  echo 24.20.0 >.node-version
+  export RUNNER_OS=Windows
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::update-node-version supports only Linux runners, but this runner is Windows."* ]]
+  [ "$(cat .node-version)" = 24.20.0 ]
 }
 
 @test "fails on an invalid track" {

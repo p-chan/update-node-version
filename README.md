@@ -81,7 +81,11 @@ jobs:
 | `lts` | The latest release of the newest LTS major version | The latest `24.x` |
 | `latest` | The latest release of the newest major version, including non-LTS ones | The latest `25.x` |
 
-`major` never makes breaking changes, so you can merge its pull requests with confidence and upgrade the major version yourself. Pre-releases are always ignored, and the version is never downgraded.
+`major` never makes breaking changes, so you can merge its pull requests with confidence and upgrade the major version yourself. `lts` and `latest` move to a new major version, which can include breaking changes, so review their pull requests as a major upgrade.
+
+From Node.js 27, every major version becomes LTS about six months after its first release. `latest` moves to a new major version when it is released, and `lts` moves when it becomes LTS.
+
+Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always ignored, and the version is never downgraded.
 
 ### Cooldown
 

@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: update
-        uses: p-chan/update-node-version@v1
+        uses: p-chan/update-node-version@v0
       - if: steps.update.outputs.updated == 'true'
         uses: peter-evans/create-pull-request@v8
         with:

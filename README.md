@@ -45,6 +45,8 @@ jobs:
 ```
 
 > [!NOTE]
+> To create pull requests with `GITHUB_TOKEN`, enable "Allow GitHub Actions to create and approve pull requests" in the repository or organization settings under Actions > General.
+>
 > Workflow runs for pull requests created with `GITHUB_TOKEN` need approval before they start. To run your CI on them without approval, pass a GitHub App token or a personal access token to `peter-evans/create-pull-request`.
 
 ## Inputs

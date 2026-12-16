@@ -1,0 +1,72 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Catch changes in the upstream data formats.
+    - cron: "0 0 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck src/main.sh
+
+  bats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e # 4.1.0
+        with:
+          bats-version: 1.14.0
+          support-install: false
+          assert-install: false
+          detik-install: false
+          file-install: false
+      - run: bats test
+
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-slim, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: printf 'v24.0.0\n' > "$RUNNER_TEMP/.node-version"
+        shell: bash
+      - id: update
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/.node-version
+      - env:
+          UPDATED: ${{ steps.update.outputs.updated }}
+          CURRENT_VERSION: ${{ steps.update.outputs.current-version }}
+          NEW_VERSION: ${{ steps.update.outputs.new-version }}
+          SECURITY: ${{ steps.update.outputs.security }}
+          CVES: ${{ steps.update.outputs.cves }}
+          TITLE: ${{ steps.update.outputs.title }}
+          BODY: ${{ steps.update.outputs.body }}
+        shell: bash
+        run: |
+          set -x
+          [[ $UPDATED == true ]]
+          [[ $CURRENT_VERSION == 24.0.0 ]]
+          [[ $NEW_VERSION =~ ^24\.[0-9]+\.[0-9]+$ ]]
+          [[ $(cat "$RUNNER_TEMP/.node-version") == "v$NEW_VERSION" ]]
+          [[ $SECURITY == true ]]
+          [[ $(jq length <<<"$CVES") -gt 0 ]]
+          [[ $TITLE == "Update Node.js from 24.0.0 to $NEW_VERSION" ]]
+          [[ $BODY == *"## Releases"* ]]

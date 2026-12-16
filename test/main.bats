@@ -36,6 +36,7 @@ output_of() {
   [ "$(output_of updated)" = true ]
   [ "$(output_of current-version)" = 24.20.0 ]
   [ "$(output_of new-version)" = 24.22.0 ]
+  [ "$(output_of update-type)" = minor ]
   [ "$(output_of security)" = false ]
   [ "$(output_of cves)" = "[]" ]
   [ "$(output_of eol)" = false ]
@@ -110,6 +111,17 @@ output_of() {
   [ "$(cat .node-version)" = 24.22.1 ]
 }
 
+@test "reports a patch update" {
+  echo 24.22.0 >.node-version
+  export INPUT_COOLDOWN=0
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.1 ]
+  [ "$(output_of update-type)" = patch ]
+}
+
 @test "does nothing when up to date" {
   echo 24.22.1 >.node-version
 
@@ -120,6 +132,7 @@ output_of() {
   [[ $output == *"Node.js 24.22.1 in .node-version is up to date."* ]]
   [ "$(output_of updated)" = false ]
   [ "$(output_of new-version)" = 24.22.1 ]
+  [ "$(output_of update-type)" = "" ]
   [ "$(output_of title)" = "" ]
   [ "$(output_of body)" = "" ]
 }
@@ -132,6 +145,7 @@ output_of() {
 
   [ "$status" -eq 0 ]
   [ "$(cat .node-version)" = 26.15.0 ]
+  [ "$(output_of update-type)" = major ]
   [ "$(output_of security)" = true ]
   [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
 }

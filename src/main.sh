@@ -163,6 +163,7 @@ fi
 output updated "$updated"
 output current-version "$current"
 output new-version "$new"
+output update-type "$(field .updateType)"
 output security "$(field .security)"
 output cves "$(field '.cves | tojson')"
 output eol "$(field .eol)"

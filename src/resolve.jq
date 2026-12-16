@@ -96,6 +96,13 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
     known: any($stable[]; .v == $cur),
     current: $current,
     new: $newVersion,
+    updateType: (
+      if $target == null then ""
+      elif $new[0] != $cur[0] then "major"
+      elif $new[1] != $cur[1] then "minor"
+      else "patch"
+      end
+    ),
     major: $new[0],
     security: $security,
     pending: $pending,

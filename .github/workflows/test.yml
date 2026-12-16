@@ -51,6 +51,7 @@ jobs:
           UPDATED: ${{ steps.update.outputs.updated }}
           CURRENT_VERSION: ${{ steps.update.outputs.current-version }}
           NEW_VERSION: ${{ steps.update.outputs.new-version }}
+          UPDATE_TYPE: ${{ steps.update.outputs.update-type }}
           SECURITY: ${{ steps.update.outputs.security }}
           CVES: ${{ steps.update.outputs.cves }}
           TITLE: ${{ steps.update.outputs.title }}
@@ -62,7 +63,8 @@ jobs:
           [[ $CURRENT_VERSION == 24.0.0 ]]
           [[ $NEW_VERSION =~ ^24\.[0-9]+\.[0-9]+$ ]]
           [[ $(cat "$RUNNER_TEMP/.node-version") == "v$NEW_VERSION" ]]
+          [[ $UPDATE_TYPE == minor ]]
           [[ $SECURITY == true ]]
-          [[ $(jq length <<<"$CVES" | tr -d '\r') -gt 0 ]]
+          [[ $(jq length <<<"$CVES") -gt 0 ]]
           [[ $TITLE == "Update Node.js from 24.0.0 to $NEW_VERSION" ]]
           [[ $BODY == *"## Releases"* ]]

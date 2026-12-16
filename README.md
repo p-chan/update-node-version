@@ -5,7 +5,8 @@ A GitHub Action that updates the Node.js version in `.node-version` to the lates
 - Pins an exact version such as `24.11.1`, so every developer and CI job uses the same Node.js
 - Waits a few days after a release before using it, but applies security releases right away
 - Lists the vulnerabilities an update fixes, and warns when the major version reaches end-of-life
-- Runs on Linux, macOS and Windows runners with only `bash`, `curl` and `jq`
+- Tells whether the update is major, minor or patch, like Dependabot
+- Runs on Linux runners with only `bash`, `curl` and `jq`
 
 ## Why
 
@@ -64,6 +65,7 @@ jobs:
 | `updated` | Whether the file was updated (`true` or `false`). |
 | `current-version` | The version before the update, without a leading `v`. |
 | `new-version` | The version after the update, without a leading `v`. The same as `current-version` when not updated. |
+| `update-type` | The part of the version that changed (`major`, `minor` or `patch`). Empty when not updated. |
 | `security` | Whether the update includes a security release or fixes a known vulnerability (`true` or `false`). |
 | `cves` | A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`. |
 | `eol` | Whether the major version of `new-version` has reached end-of-life (`true` or `false`). |

@@ -1,0 +1,149 @@
+# Resolves the Node.js version to update to and builds the outputs.
+#
+# Arguments:
+#   $current  - the current version, e.g. "24.10.0" (without a leading "v")
+#   $track    - "major", "lts" or "latest"
+#   $cooldown - days a non-security release must age before it is used
+#   $now      - the current time in seconds since the epoch
+#   $path     - the path of the updated file, used in the pull request body
+#   $index    - https://nodejs.org/dist/index.json
+#   $schedule - https://github.com/nodejs/Release/blob/main/schedule.json
+#   $vulns    - https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json
+
+def ver: ltrimstr("v") | split(".") | map(tonumber);
+def vstr: map(tostring) | join(".");
+# Days since 1970-01-01 for a "YYYY-MM-DD" date. This avoids fromdateiso8601,
+# which depends on strptime of the platform.
+def days:
+  (split("-") | map(tonumber)) as [$y, $m, $d]
+  | (if $m <= 2 then $y - 1 else $y end) as $y
+  | ($y / 400 | floor) as $era
+  | ($y - $era * 400) as $yoe
+  | (((153 * (if $m > 2 then $m - 3 else $m + 9 end) + 2) / 5 | floor) + $d - 1) as $doy
+  | ($yoe * 365 + ($yoe / 4 | floor) - ($yoe / 100 | floor) + $doy) as $doe
+  | $era * 146097 + $doe - 719468;
+
+# security-wg uses ranges such as "22.x || 24.x" and "^22.23.4 || ^24.22.1".
+# Other forms are ignored, because the data is only used to describe the update.
+def ranges: split("||") | map(gsub("^\\s+|\\s+$"; ""));
+def affects($v): (.vulnerable // "") | tostring | ranges | any(.[]; . == "\($v[0]).x");
+# Whether every range is understood, so that not matching a range is reliable.
+def understood:
+  ((.vulnerable // "") | tostring | ranges | all(.[]; test("^[0-9]+\\.x$")))
+  and ((.patched // "") | tostring | ranges | all(.[]; . == "" or test("^\\^[0-9]+\\.[0-9]+\\.[0-9]+$")));
+def patched($v):
+  (.patched // "")
+  | tostring
+  | ranges
+  | any(.[];
+      test("^\\^[0-9]+\\.[0-9]+\\.[0-9]+$")
+      and ((ltrimstr("^") | ver) as $p | $p[0] == $v[0] and $v >= $p));
+
+def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
+
+($current | ver) as $cur
+| ($now / 86400 | floor) as $today
+| [$index[0][]
+    | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+    | . + {v: (.version | ver), security: (.security == true)}] as $stable
+| (if $track == "major" then $cur[0]
+   elif $track == "lts" then [$stable[] | select(.lts != false) | .v[0]] | max
+   else [$stable[] | .v[0]] | max
+   end) as $major
+| (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
+# When the major version changes, releases of the new major version up to the
+# release date of the current version are not newer than the current one. Their
+# fixes are usually in the current version too, released on the same day, so
+# they are not reported as security releases. They still skip the cooldown, so
+# the update does not go back to a release without those fixes.
+| [$stable[]
+   | select(.v[0] == $major and .v > $cur)
+   | . + {later: ($major == $cur[0] or $currentDate == null or .date > $currentDate)}] as $newer
+| [$newer[] | select(.security or $today - (.date | days) >= $cooldown)] as $eligible
+| ($eligible | max_by(.v)) as $target
+| (if $target then $target.v else $cur end) as $new
+| ([$newer[] | select(.v <= $new and (.later or .v == $new))] | sort_by(.v)) as $releases
+| ([$newer[] | select(.v > $new)] | sort_by(.v) | map(.version)) as $pending
+| ($target != null and $target.security and $today - ($target.date | days) < $cooldown) as $skippedCooldown
+# The schedule and the vulnerability data are optional, so unexpected contents
+# are ignored. Type checks are used instead of try, which catches errors from
+# later in the program in jq 1.6.
+| ($schedule[0]["v\($new[0])"]
+   | if type == "object" then .end else null end
+   | if type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") then . else null end) as $eolDate
+| ($eolDate != null and ($eolDate | days) <= $today) as $eol
+| (if $target then
+     [$vulns[0] | to_entries[]
+       | .key as $key
+       | .value
+       | select(type == "object")
+       # Moving to a major version that is not affected also fixes a vulnerability.
+       | select(understood and affects($cur) and (patched($cur) | not) and ((affects($new) | not) or patched($new)))
+       | {
+           ids: ([.cve[]? | strings] | if length > 0 then . else ["NSWG-COR-\($key)"] end),
+           severity: (.severity // "unknown" | tostring),
+           # Some entries have only an overview, whose first line works as a summary.
+           description: (
+             if (.description // "") != "" then .description | tostring
+             else .overview // "" | tostring | split("\n") | map(select(. != "")) | first // ""
+             end
+           ),
+           url: ((.ref | strings) // null)
+         }]
+   else [] end) as $cves
+| (any($releases[]; .security and .later) or ($cves | length) > 0) as $security
+| ($new | vstr) as $newVersion
+| {
+    updated: ($target != null),
+    known: any($stable[]; .v == $cur),
+    current: $current,
+    new: $newVersion,
+    updateType: (
+      if $target == null then ""
+      elif $new[0] != $cur[0] then "major"
+      elif $new[1] != $cur[1] then "minor"
+      else "patch"
+      end
+    ),
+    major: $new[0],
+    security: $security,
+    pending: $pending,
+    cves: $cves,
+    eol: $eol,
+    eolDate: $eolDate,
+    title: (if $target then "Update Node.js from \($current) to \($newVersion)" else "" end),
+    body: (if $target then
+      [
+        "Update Node.js in `\($path)` from `\($current)` to `\($newVersion)`.",
+        (if $security then
+          "> [!IMPORTANT]\n> This update includes security fixes."
+          + (if $skippedCooldown then " It is applied without waiting for the \($cooldown)-day cooldown." else "" end)
+        elif $skippedCooldown then
+          "> [!NOTE]\n> `\($newVersion)` is a security release, so it is applied without waiting for the \($cooldown)-day cooldown."
+        else empty end),
+        (if $eol then
+          "> [!WARNING]\n> Node.js \($new[0]) reached end-of-life on \($eolDate) and no longer receives security updates. Consider upgrading to a supported major version."
+        else empty end),
+        ([
+          "## Releases",
+          "",
+          "| Version | Date | Security release |",
+          "| --- | --- | --- |",
+          ($releases[]
+            | "| [\(.version)](https://nodejs.org/en/blog/release/\(.version)) | \(.date) | \(if .security then "Yes" else "No" end) |")
+        ] | join("\n")),
+        (if ($cves | length) > 0 then
+          [
+            "## Fixed vulnerabilities",
+            "",
+            "| ID | Severity | Description |",
+            "| --- | --- | --- |",
+            ($cves[] as $c
+              | ($c.ids | map(if $c.url then "[\(.)](\($c.url))" else . end) | join(", ")) as $ids
+              | "| \($ids) | \($c.severity | cell) | \($c.description | cell) |")
+          ] | join("\n")
+        else empty end),
+        "---\n\n<sub>Generated by [update-node-version](https://github.com/p-chan/update-node-version).</sub>"
+      ] | join("\n\n")
+    else "" end)
+  }

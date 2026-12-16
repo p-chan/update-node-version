@@ -46,29 +46,34 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
    elif $track == "lts" then [$stable[] | select(.lts != false) | .v[0]] | max
    else [$stable[] | .v[0]] | max
    end) as $major
-| [$stable[] | select(.v[0] == $major and .v > $cur)] as $newer
-| [$newer[] | select(.security or $today - (.date | days) >= $cooldown)] as $eligible
+| (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
+# When the major version changes, releases of the new major version up to the
+# release date of the current version are not newer than the current one. Their
+# fixes are usually in the current version too, released on the same day.
+| [$stable[]
+   | select(.v[0] == $major and .v > $cur)
+   | . + {later: ($major == $cur[0] or $currentDate == null or .date > $currentDate)}] as $newer
+| [$newer[] | select((.security and .later) or $today - (.date | days) >= $cooldown)] as $eligible
 | ($eligible | max_by(.v)) as $target
 | (if $target then $target.v else $cur end) as $new
-# When the major version changes, older releases of the new major version are
-# not part of the update, so only releases since the current one are listed.
-| (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
-| ([$newer[]
-    | select(.v <= $new)
-    | select(.v == $new or ($currentDate != null and .date >= $currentDate))]
-   | sort_by(.v)) as $releases
+| ([$newer[] | select(.v <= $new and (.later or .v == $new))] | sort_by(.v)) as $releases
 | ([$newer[] | select(.v > $new)] | sort_by(.v) | map(.version)) as $pending
-| any($releases[]; .security) as $security
+| any($releases[]; .security and .later) as $security
 | ($target != null and $security and $today - ($target.date | days) < $cooldown) as $skippedCooldown
-# The schedule and the vulnerability data are optional, so unexpected contents are ignored.
-| ((try ($schedule[0]["v\($new[0])"].end | strings | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) catch null) // null) as $eolDate
+# The schedule and the vulnerability data are optional, so unexpected contents
+# are ignored. Type checks are used instead of try, which catches errors from
+# later in the program in jq 1.6.
+| ($schedule[0]["v\($new[0])"]
+   | if type == "object" then .end else null end
+   | if type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") then . else null end) as $eolDate
 | ($eolDate != null and ($eolDate | days) <= $today) as $eol
 | (if $target then
      [$vulns[0] | to_entries[]
        | .key as $key
        | .value
        | select(type == "object")
-       | select(try (affects($cur) and (patched($cur) | not) and patched($new)) catch false)
+       # Moving to a major version that is not affected also fixes a vulnerability.
+       | select(affects($cur) and (patched($cur) | not) and ((affects($new) | not) or patched($new)))
        | {
            ids: ([.cve[]? | strings] | if length > 0 then . else ["NSWG-COR-\($key)"] end),
            severity: (.severity // "unknown" | tostring),

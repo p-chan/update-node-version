@@ -77,6 +77,18 @@ output_of() {
   [[ $body != *"without waiting"* ]]
 }
 
+@test "lists all releases in the same major version when the current one is not in the index" {
+  echo 22.29.0 >.node-version
+  export INPUT_COOLDOWN=1
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 22.31.1 ]
+  [ "$(output_of security)" = true ]
+  [[ $(output_of body) == *"v22.31.0"* ]]
+}
+
 @test "does nothing while all newer releases are in the cooldown" {
   echo 24.22.0 >.node-version
 
@@ -121,7 +133,19 @@ output_of() {
   [ "$status" -eq 0 ]
   [ "$(cat .node-version)" = 26.15.0 ]
   [ "$(output_of security)" = true ]
-  [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001"]' ]
+  [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
+}
+
+@test "treats a security release from the same day as the current one as a normal release across major versions" {
+  echo 22.31.0 >.node-version
+  export INPUT_TRACK=lts
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 26.14.0 ]
+  [ "$(output_of security)" = false ]
+  [[ $output == *"Waiting for the 3-day cooldown: v26.15.0, v26.15.1."* ]]
 }
 
 @test "updates to the newest major version with track latest, ignoring pre-releases" {
@@ -320,6 +344,17 @@ output_of() {
   echo 24.20.0 >.node-version
   echo '{"message": "Not Found"}' >"$BATS_TEST_TMPDIR/error.json"
   export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/error.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+}
+
+@test "fails when the release index is empty" {
+  echo 24.20.0 >.node-version
+  echo '[]' >"$BATS_TEST_TMPDIR/empty.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/empty.json"
 
   run "$main"
 

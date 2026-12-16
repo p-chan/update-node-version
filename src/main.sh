@@ -55,7 +55,7 @@ fetch() {
   rm -f "$2"
   curl --fail --silent --show-error --location --retry 3 --output "$2" "$1" &&
     [[ -s $2 ]] &&
-    jq -e --arg type "$3" 'type == $type' "$2" >/dev/null 2>&1
+    jq -e --arg type "$3" 'type == $type and length > 0' "$2" >/dev/null 2>&1
 }
 
 case $track in

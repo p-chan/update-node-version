@@ -163,7 +163,7 @@ output_of() {
 
   body=$(output_of body)
   [[ $body != *"[!IMPORTANT]"* ]]
-  [[ $body == *'`26.15.0` is a security release, so it is applied without waiting for the 3-day cooldown.'* ]]
+  [[ $body == *'`26.15.0` is a security release, so it is applied without waiting for the 3-day cooldown.'$'\n'* ]]
 }
 
 @test "reports fixed vulnerabilities as security across major versions" {
@@ -189,6 +189,17 @@ output_of() {
 
   [ "$status" -eq 0 ]
   [ "$(output_of cves)" = "[]" ]
+}
+
+@test "fails on an invalid version without a suggestion when the release index is malformed" {
+  echo 24 >.node-version
+  echo '[{"version": "v24.21.0"}, "broken"]' >"$BATS_TEST_TMPDIR/index.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::Invalid version `24` in .node-version. Write a full version (major.minor.patch'* ]]
 }
 
 @test "fails with a clear message on a malformed release index" {

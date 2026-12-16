@@ -119,7 +119,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
           "> [!IMPORTANT]\n> This update includes security fixes."
           + (if $skippedCooldown then " It is applied without waiting for the \($cooldown)-day cooldown." else "" end)
         elif $skippedCooldown then
-          "> [!NOTE]\n> `\($newVersion)` is a security release, so it is applied without waiting for the \($cooldown)-day cooldown. Its fixes are already in `\($current)`, which was released on the same day."
+          "> [!NOTE]\n> `\($newVersion)` is a security release, so it is applied without waiting for the \($cooldown)-day cooldown."
         else empty end),
         (if $eol then
           "> [!WARNING]\n> Node.js \($new[0]) reached end-of-life on \($eolDate) and no longer receives security updates. Consider upgrading to a supported major version."

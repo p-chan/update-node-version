@@ -1,0 +1,250 @@
+#!/usr/bin/env bats
+
+setup() {
+  fixtures="$BATS_TEST_DIRNAME/fixtures"
+  main="$BATS_TEST_DIRNAME/../src/main.sh"
+
+  cd "$BATS_TEST_TMPDIR"
+
+  export GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$fixtures/index.json"
+  export UPDATE_NODE_VERSION_SCHEDULE_URL="file://$fixtures/schedule.json"
+  export UPDATE_NODE_VERSION_VULNS_URL="file://$fixtures/vulns.json"
+  # 2026-12-16T00:00:00Z
+  export UPDATE_NODE_VERSION_NOW=1797379200
+
+  unset INPUT_PATH INPUT_TRACK INPUT_COOLDOWN
+}
+
+# Prints the value of an output, including multiline values.
+output_of() {
+  awk -v name="$1" '
+    delimiter != "" { if ($0 == delimiter) exit; print; next }
+    index($0, name "=") == 1 { print substr($0, length(name) + 2); exit }
+    index($0, name "<<") == 1 { delimiter = substr($0, length(name) + 3) }
+  ' "$GITHUB_OUTPUT"
+}
+
+@test "updates to the latest release of the same major version after the cooldown" {
+  echo 24.20.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.0 ]
+  [[ $output == *"Waiting for the 3-day cooldown: v24.22.1."* ]]
+  [ "$(output_of updated)" = true ]
+  [ "$(output_of current-version)" = 24.20.0 ]
+  [ "$(output_of new-version)" = 24.22.0 ]
+  [ "$(output_of security)" = false ]
+  [ "$(output_of cves)" = "[]" ]
+  [ "$(output_of eol)" = false ]
+  [ "$(output_of eol-date)" = 2028-04-30 ]
+  [ "$(output_of title)" = "Update Node.js from 24.20.0 to 24.22.0" ]
+}
+
+@test "uses a security release without waiting for the cooldown" {
+  echo 22.30.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 22.31.0 ]
+  [ "$(output_of security)" = true ]
+  [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
+
+  body=$(output_of body)
+  [[ $body == *"It is applied without waiting for the 3-day cooldown."* ]]
+  [[ $body == *"| [v22.31.0](https://nodejs.org/en/blog/release/v22.31.0) | 2026-12-14 | Yes |"* ]]
+  [[ $body != *"v22.31.1"* ]]
+  [[ $body == *"| [CVE-2026-0001](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases) | high | Example vulnerability with a \| pipe |"* ]]
+  [[ $body != *"CVE-2026-0003"* ]]
+}
+
+@test "uses the latest release when the cooldown is 0" {
+  echo 24.20.0 >.node-version
+  export INPUT_COOLDOWN=0
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.1 ]
+}
+
+@test "does nothing when up to date" {
+  echo 24.22.1 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.1 ]
+  [[ $output == *"Node.js 24.22.1 in .node-version is up to date."* ]]
+  [ "$(output_of updated)" = false ]
+  [ "$(output_of new-version)" = 24.22.1 ]
+  [ "$(output_of title)" = "" ]
+  [ "$(output_of body)" = "" ]
+}
+
+@test "updates to the newest LTS major version with track lts" {
+  echo 22.30.0 >.node-version
+  export INPUT_TRACK=lts
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 26.15.0 ]
+  [ "$(output_of security)" = true ]
+  [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001"]' ]
+}
+
+@test "updates to the newest major version with track latest, ignoring pre-releases" {
+  echo 24.20.0 >.node-version
+  export INPUT_TRACK=latest
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+}
+
+@test "never downgrades" {
+  echo 27.1.0 >.node-version
+  export INPUT_TRACK=lts
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+  [ "$(output_of updated)" = false ]
+}
+
+@test "warns when the major version has reached end-of-life" {
+  echo 20.19.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 20.20.0 ]
+  [[ $output == *"::warning::Node.js 20 reached end-of-life on 2026-04-30"* ]]
+  [ "$(output_of eol)" = true ]
+  [ "$(output_of eol-date)" = 2026-04-30 ]
+  [[ $(output_of body) == *"> [!WARNING]"* ]]
+}
+
+@test "keeps a leading v and CRLF line endings" {
+  printf 'v24.20.0\r\n' >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(od -c .node-version)" = "$(printf 'v24.22.0\r\n' | od -c)" ]
+  [ "$(output_of current-version)" = 24.20.0 ]
+}
+
+@test "keeps a file without a trailing newline" {
+  printf '24.20.0' >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(od -c .node-version)" = "$(printf '24.22.0' | od -c)" ]
+}
+
+@test "updates the file given by path" {
+  mkdir app
+  echo 24.20.0 >app/.nvmrc
+  export INPUT_PATH=app/.nvmrc
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat app/.nvmrc)" = 24.22.0 ]
+  [[ $(output_of body) == "Update Node.js in \`app/.nvmrc\` from \`24.20.0\` to \`24.22.0\`."* ]]
+}
+
+@test "fails on a version without minor and patch" {
+  echo 24 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::Invalid version `24` in .node-version. Write a full version such as `24.22.1`'* ]]
+  [ "$(cat .node-version)" = 24 ]
+}
+
+@test "fails on a version without patch" {
+  echo 24.11 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'Invalid version `24.11`'*'`24.22.1`'* ]]
+}
+
+@test "fails on an alias and suggests the latest LTS release" {
+  echo 'lts/*' >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'Invalid version `lts/*`'*'`26.15.1`'* ]]
+}
+
+@test "warns when the version is not in the release index" {
+  echo 24.99.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $output == *"::warning::Node.js 24.99.0 is not found in the release index."* ]]
+  [ "$(output_of updated)" = false ]
+}
+
+@test "fails on an invalid track" {
+  echo 24.20.0 >.node-version
+  export INPUT_TRACK=current
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::Invalid track `current`'* ]]
+}
+
+@test "fails on an invalid cooldown" {
+  echo 24.20.0 >.node-version
+  export INPUT_COOLDOWN=-1
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::Invalid cooldown `-1`'* ]]
+}
+
+@test "fails when the file does not exist" {
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::File not found: .node-version"* ]]
+}
+
+@test "fails when the release index is unavailable" {
+  echo 24.20.0 >.node-version
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/missing.json"
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+}
+
+@test "still updates when the vulnerability data is unavailable" {
+  echo 22.30.0 >.node-version
+  export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/missing.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $output == *"::warning::Failed to fetch the Node.js vulnerability data"* ]]
+  [ "$(cat .node-version)" = 22.31.0 ]
+  [ "$(output_of cves)" = "[]" ]
+}

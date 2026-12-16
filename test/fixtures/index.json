@@ -1,0 +1,17 @@
+[
+  {"version": "v28.0.0-alpha.0", "date": "2026-12-15", "lts": false, "security": false},
+  {"version": "v27.1.0", "date": "2026-11-10", "lts": false, "security": false},
+  {"version": "v27.0.0", "date": "2026-10-20", "lts": false, "security": false},
+  {"version": "v26.15.1", "date": "2026-12-15", "lts": "Lithium", "security": false},
+  {"version": "v26.15.0", "date": "2026-12-14", "lts": "Lithium", "security": true},
+  {"version": "v26.14.0", "date": "2026-11-20", "lts": "Lithium", "security": false},
+  {"version": "v24.22.1", "date": "2026-12-15", "lts": "Krypton", "security": false},
+  {"version": "v24.22.0", "date": "2026-12-01", "lts": "Krypton", "security": false},
+  {"version": "v24.21.0", "date": "2026-11-01", "lts": "Krypton", "security": false},
+  {"version": "v24.20.0", "date": "2026-10-01", "lts": "Krypton", "security": false},
+  {"version": "v22.31.1", "date": "2026-12-15", "lts": "Jod", "security": false},
+  {"version": "v22.31.0", "date": "2026-12-14", "lts": "Jod", "security": true},
+  {"version": "v22.30.0", "date": "2026-10-01", "lts": "Jod", "security": false},
+  {"version": "v20.20.0", "date": "2026-01-10", "lts": "Iron", "security": false},
+  {"version": "v20.19.0", "date": "2025-12-01", "lts": "Iron", "security": false}
+]

@@ -1,0 +1,31 @@
+{
+  "1": {
+    "cve": ["CVE-2026-0001"],
+    "vulnerable": "22.x || 24.x || 26.x",
+    "patched": "^22.31.0 || ^24.23.0 || ^26.15.0",
+    "ref": "https://nodejs.org/en/blog/vulnerability/december-2026-security-releases",
+    "description": "Example vulnerability with a | pipe",
+    "severity": "high"
+  },
+  "2": {
+    "cve": [],
+    "vulnerable": "22.x",
+    "patched": "^22.31.0",
+    "description": "Example vulnerability without a CVE",
+    "severity": "low"
+  },
+  "3": {
+    "cve": ["CVE-2026-0003"],
+    "vulnerable": "22.x",
+    "patched": "^22.30.0",
+    "description": "Already fixed in 22.30.0",
+    "severity": "medium"
+  },
+  "4": {
+    "cve": ["CVE-2013-0001"],
+    "vulnerable": "<= 0.10.x",
+    "patched": ">= 0.10.1",
+    "description": "Old range format",
+    "severity": "low"
+  }
+}

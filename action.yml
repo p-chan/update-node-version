@@ -1,0 +1,67 @@
+name: Update Node Version
+description: Update .node-version to the latest Node.js release, with a release cooldown and security-release awareness.
+author: P-Chan
+
+branding:
+  icon: arrow-up-circle
+  color: green
+
+inputs:
+  path:
+    description: Path to the version file, such as `.node-version` or `.nvmrc`.
+    required: false
+    default: .node-version
+  track:
+    description: >-
+      Which releases to follow.
+      `major`: the latest release of the current major version.
+      `lts`: the latest release of the newest LTS major version.
+      `latest`: the latest release of the newest major version.
+    required: false
+    default: major
+  cooldown:
+    description: >-
+      Days a release must age before it is used.
+      Security releases are used without waiting.
+    required: false
+    default: "3"
+
+outputs:
+  updated:
+    description: Whether the file was updated (`true` or `false`).
+    value: ${{ steps.update.outputs.updated }}
+  current-version:
+    description: The version before the update, without a leading `v`.
+    value: ${{ steps.update.outputs.current-version }}
+  new-version:
+    description: The version after the update, without a leading `v`. The same as `current-version` when not updated.
+    value: ${{ steps.update.outputs.new-version }}
+  security:
+    description: Whether the update includes a security release (`true` or `false`).
+    value: ${{ steps.update.outputs.security }}
+  cves:
+    description: A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`.
+    value: ${{ steps.update.outputs.cves }}
+  eol:
+    description: Whether the major version of `new-version` has reached end-of-life (`true` or `false`).
+    value: ${{ steps.update.outputs.eol }}
+  eol-date:
+    description: The end-of-life date of the major version of `new-version`, such as `2028-04-30`.
+    value: ${{ steps.update.outputs.eol-date }}
+  title:
+    description: A pull request title for the update. Empty when not updated.
+    value: ${{ steps.update.outputs.title }}
+  body:
+    description: A pull request body in Markdown for the update. Empty when not updated.
+    value: ${{ steps.update.outputs.body }}
+
+runs:
+  using: composite
+  steps:
+    - id: update
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/src/main.sh"
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_TRACK: ${{ inputs.track }}
+        INPUT_COOLDOWN: ${{ inputs.cooldown }}

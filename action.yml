@@ -40,7 +40,7 @@ outputs:
     description: The part of the version that changed (`major`, `minor` or `patch`). Empty when not updated.
     value: ${{ steps.update.outputs.update-type }}
   security:
-    description: Whether the update includes a security release or fixes a known vulnerability (`true` or `false`).
+    description: Whether the update includes a security release released after the current version, or fixes a known vulnerability (`true` or `false`).
     value: ${{ steps.update.outputs.security }}
   cves:
     description: A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`.

@@ -68,7 +68,7 @@ jobs:
 | `current-version` | The version before the update, without a leading `v`. |
 | `new-version` | The version after the update, without a leading `v`. The same as `current-version` when not updated. |
 | `update-type` | The part of the version that changed (`major`, `minor` or `patch`). Empty when not updated. |
-| `security` | Whether the update includes a security release or fixes a known vulnerability (`true` or `false`). |
+| `security` | Whether the update includes a security release released after the current version, or fixes a known vulnerability (`true` or `false`). When the major version changes, a security release of the new major version from the same day as the current version is not counted, because the current version already has its fixes. |
 | `cves` | A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`. |
 | `eol` | Whether the major version of `new-version` has reached end-of-life (`true` or `false`). |
 | `eol-date` | The end-of-life date of the major version of `new-version`, such as `2028-04-30`. |
@@ -87,7 +87,7 @@ jobs:
 
 `major` never makes breaking changes, so you can merge its pull requests with confidence and upgrade the major version yourself. `lts` and `latest` move to a new major version, which can include breaking changes, so review their pull requests as a major upgrade.
 
-From Node.js 27, every major version becomes LTS about six months after its first release. `latest` moves to a new major version when it is released, and `lts` moves when it becomes LTS.
+From Node.js 27, every major version becomes LTS about six months after its first stable release. `latest` moves to a new major version after its first stable release, and `lts` moves after it becomes LTS, both subject to the cooldown.
 
 Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always ignored, and the version is never downgraded.
 

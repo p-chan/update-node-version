@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/p-chan/update-node-version/compare/v0.2.0...v0.2.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* use `chore` type in pull request titles ([#5](https://github.com/p-chan/update-node-version/issues/5)) ([540e454](https://github.com/p-chan/update-node-version/commit/540e454a4a9ace9a50029ea118eee02d6d7e7807))
+
 ## [0.2.0](https://github.com/p-chan/update-node-version/compare/v0.1.0...v0.2.0) (2026-12-17)
 
 

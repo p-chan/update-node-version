@@ -111,7 +111,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
     cves: $cves,
     eol: $eol,
     eolDate: $eolDate,
-    title: (if $target then "Update Node.js from \($current) to \($newVersion)" else "" end),
+    title: (if $target then "build(deps): \(if $security then "[security] " else "" end)bump Node.js from \($current) to \($newVersion)" else "" end),
     body: (if $target then
       [
         "Update Node.js in `\($path)` from `\($current)` to `\($newVersion)`.",

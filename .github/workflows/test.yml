@@ -66,5 +66,5 @@ jobs:
           [[ $UPDATE_TYPE == minor ]]
           [[ $SECURITY == true ]]
           [[ $(jq length <<<"$CVES") -gt 0 ]]
-          [[ $TITLE == "Update Node.js from 24.0.0 to $NEW_VERSION" ]]
+          [[ $TITLE == "build(deps): [security] bump Node.js from 24.0.0 to $NEW_VERSION" ]]
           [[ $BODY == *"## Releases"* ]]

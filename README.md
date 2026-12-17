@@ -72,7 +72,7 @@ jobs:
 | `cves` | A JSON array of the vulnerabilities the update fixes, each with `ids`, `severity`, `description` and `url`. |
 | `eol` | Whether the major version of `new-version` has reached end-of-life (`true` or `false`). |
 | `eol-date` | The end-of-life date of the major version of `new-version`, such as `2028-04-30`. |
-| `title` | A pull request title for the update in the style of Dependabot, such as `build(deps): bump Node.js from 24.20.0 to 24.22.0`. When `security` is `true`, `[security] ` follows the colon. Empty when not updated. |
+| `title` | A pull request title for the update in the style of Dependabot, such as `chore(deps): bump Node.js from 24.20.0 to 24.22.0`. When `security` is `true`, `[security] ` follows the colon. Empty when not updated. |
 | `body` | A pull request body in Markdown, with links to the releases and the fixed vulnerabilities. Empty when not updated. |
 
 ## How it works

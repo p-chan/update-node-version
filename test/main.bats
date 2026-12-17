@@ -41,7 +41,7 @@ output_of() {
   [ "$(output_of cves)" = "[]" ]
   [ "$(output_of eol)" = false ]
   [ "$(output_of eol-date)" = 2028-04-30 ]
-  [ "$(output_of title)" = "build(deps): bump Node.js from 24.20.0 to 24.22.0" ]
+  [ "$(output_of title)" = "chore(deps): bump Node.js from 24.20.0 to 24.22.0" ]
 }
 
 @test "uses a security release without waiting for the cooldown" {
@@ -52,7 +52,7 @@ output_of() {
   [ "$status" -eq 0 ]
   [ "$(cat .node-version)" = 22.31.0 ]
   [ "$(output_of security)" = true ]
-  [ "$(output_of title)" = "build(deps): [security] bump Node.js from 22.30.0 to 22.31.0" ]
+  [ "$(output_of title)" = "chore(deps): [security] bump Node.js from 22.30.0 to 22.31.0" ]
   [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
 
   body=$(output_of body)

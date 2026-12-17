@@ -72,7 +72,7 @@ jobs:
 | `cves` | 更新で修正される脆弱性の JSON 配列です。各要素は `ids`、`severity`、`description`、`url` を持ちます。 |
 | `eol` | `new-version` のメジャーバージョンがサポート終了になっているかどうか（`true` か `false`）です。 |
 | `eol-date` | `new-version` のメジャーバージョンのサポート終了日です。例：`2028-04-30` |
-| `title` | 更新用の PR のタイトルです。Dependabot と同じ形式で、例：`build(deps): bump Node.js from 24.20.0 to 24.22.0`。`security` が `true` のときは、コロンの後に `[security] ` が付きます。更新しなかったときは空です。 |
+| `title` | 更新用の PR のタイトルです。Dependabot と同じ形式で、例：`chore(deps): bump Node.js from 24.20.0 to 24.22.0`。`security` が `true` のときは、コロンの後に `[security] ` が付きます。更新しなかったときは空です。 |
 | `body` | 更新用の PR の本文（Markdown）です。各リリースと修正される脆弱性へのリンクを含みます。更新しなかったときは空です。 |
 
 ## 仕組み

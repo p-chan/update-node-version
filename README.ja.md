@@ -34,22 +34,33 @@ jobs:
   update:
     if: github.ref == 'refs/heads/main' # main はデフォルトブランチ名に置き換える
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - update-types: minor, patch
+            branch: update-node-version
+          - update-types: major
+            branch: update-node-version-major
     steps:
       - uses: actions/checkout@v7
       - id: update
         uses: p-chan/update-node-version@v0
         with:
           track: lts
-          pull-request-branch: update-node-version
+          update-types: ${{ matrix.update-types }}
+          pull-request-branch: ${{ matrix.branch }}
       - uses: peter-evans/create-pull-request@v8
         with:
-          branch: update-node-version
+          branch: ${{ matrix.branch }}
           delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
+
+matrix で、今のメジャーバージョンの中の更新と、最も新しい LTS のメジャーバージョンへのメジャーアップデートを、別々の PR にします。[メジャーアップデートとマイナーアップデートの PR を分ける](#メジャーアップデートとマイナーアップデートの-pr-を分ける)を参照してください。
 
 `if` の条件は、ほかのブランチでの手動実行を飛ばします。そのまま実行すると、開いている PR のブランチを上書きしたり削除したりするためです。`peter-evans/create-pull-request` は、更新がないときも実行します。別の方法で Node.js を上げたなどの理由で、バージョンのファイルがベースブランチと同じになると、ブランチを削除して PR を閉じます。PR をマージせずに閉じると、Dependabot と同じように、その PR の版は見送ります。[閉じた PR](#閉じた-pr)を参照してください。
 
@@ -108,51 +119,13 @@ Node.js 27 以降は、すべてのメジャーバージョンが最初の安定
 
 ### メジャーアップデートとマイナーアップデートの PR を分ける
 
-新しいメジャーバージョンへの移行は検証に時間がかかることがあり、その間も今のメジャーバージョンにはセキュリティリリースが出続けます。両方を別々の PR で受け取るには、action を2つのジョブで実行します。1つは `update-types: minor, patch` で実行し、もう1つは `track: lts` か `latest` に `update-types: major` を付けて実行します。
-
-```yaml
-jobs:
-  update:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - id: update
-        uses: p-chan/update-node-version@v0
-        with:
-          update-types: minor, patch
-          pull-request-branch: update-node-version
-      - uses: peter-evans/create-pull-request@v8
-        with:
-          branch: update-node-version
-          delete-branch: true
-          title: ${{ steps.update.outputs.title }}
-          commit-message: ${{ steps.update.outputs.title }}
-          body: ${{ steps.update.outputs.body }}
-          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
-
-  update-major:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - id: update
-        uses: p-chan/update-node-version@v0
-        with:
-          track: lts
-          update-types: major
-          pull-request-branch: update-node-version-major
-      - uses: peter-evans/create-pull-request@v8
-        with:
-          branch: update-node-version-major
-          delete-branch: true
-          title: ${{ steps.update.outputs.title }}
-          commit-message: ${{ steps.update.outputs.title }}
-          body: ${{ steps.update.outputs.body }}
-          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
-```
+新しいメジャーバージョンへの移行は検証に時間がかかることがあり、その間も今のメジャーバージョンにはセキュリティリリースが出続けます。そのため、[使い方](#使い方)の例では、matrix で action を2つのジョブで実行します。1つは `update-types: minor, patch` で、もう1つは `update-types: major` で実行します。
 
 2つのジョブは同じファイルを更新するので、ジョブを分けて実行してください。`update-types: major` がないと、2つ目のジョブが追いかけるメジャーバージョンに上がったあと、1つ目のジョブと同じ内容の PR をもう1つ作ります。`update-types: major` を付けると、2つ目のジョブはマイナーアップデートとパッチアップデートを見送るので、メジャーアップデートをマージしたあとに PR を作り直しません。次の実行で、1つ目のジョブは前のメジャーバージョンの PR を、同じブランチで新しいメジャーバージョンの中の更新に差し替えます。更新がなければ、その PR を閉じます。
+
+1つ目のジョブの `track: lts` は、更新先を変えません。メジャーアップデートを見送ったときに通知を出すだけです。
+
+すべての更新を1つの PR で受け取るには、`strategy` と `update-types: ${{ matrix.update-types }}` を消し、`${{ matrix.branch }}` を `update-node-version` などのブランチ名に置き換えてください。
 
 ### 閉じた PR
 
@@ -160,7 +133,7 @@ jobs:
 
 - 版は、action が PR の本文に埋め込む隠しコメントから読みます。
 - `peter-evans/create-pull-request` がブランチを削除して閉じた PR と、マージした PR は数えません。PR が閉じられた前後5秒以内に同じアカウントがブランチを削除していれば、`peter-evans/create-pull-request` が閉じたものとみなします。
-- メジャーアップデートの PR を閉じると、新しいメジャーバージョンの次のリリースが出るまで、今のメジャーバージョンの中の更新も止まります。それも受け取りたいときは、[メジャーアップデートとマイナーアップデートの PR を分けて](#メジャーアップデートとマイナーアップデートの-pr-を分ける)ください。
+- メジャーアップデートとマイナーアップデートを1つの PR で受け取っているときは、メジャーアップデートの PR を閉じると、新しいメジャーバージョンの次のリリースが出るまで、今のメジャーバージョンの中の更新も止まります。[使い方](#使い方)のように[メジャーアップデートとマイナーアップデートの PR を分ける](#メジャーアップデートとマイナーアップデートの-pr-を分ける)と、こうはなりません。
 - 見送った版をやはり使いたいときは、PR を開き直してください。PR を閉じたあとの実行では更新がないので、PR のブランチは削除されます。先にブランチを復元してください。
 - PR を読めないときは、警告を出していつもどおり更新します。
 

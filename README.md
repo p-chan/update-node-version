@@ -34,22 +34,33 @@ jobs:
   update:
     if: github.ref == 'refs/heads/main' # Replace main with your default branch
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - update-types: minor, patch
+            branch: update-node-version
+          - update-types: major
+            branch: update-node-version-major
     steps:
       - uses: actions/checkout@v7
       - id: update
         uses: p-chan/update-node-version@v0
         with:
           track: lts
-          pull-request-branch: update-node-version
+          update-types: ${{ matrix.update-types }}
+          pull-request-branch: ${{ matrix.branch }}
       - uses: peter-evans/create-pull-request@v8
         with:
-          branch: update-node-version
+          branch: ${{ matrix.branch }}
           delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
+
+The matrix opens one pull request for updates within the current major version, and another for major updates to the newest LTS major version. See [Separate pull requests for major and minor updates](#separate-pull-requests-for-major-and-minor-updates).
 
 The `if` condition skips manual runs on other branches, which would otherwise overwrite or delete the branch of the open pull request. `peter-evans/create-pull-request` runs even when nothing is updated. When the version file no longer differs from the base branch, for example because you upgraded Node.js another way, it closes the pull request by deleting its branch. If you close a pull request without merging, the version it proposed is skipped, like Dependabot does. See [Closed pull requests](#closed-pull-requests).
 
@@ -108,51 +119,13 @@ Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always 
 
 ### Separate pull requests for major and minor updates
 
-Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. To get both as separate pull requests, run the action in two jobs: one with `update-types: minor, patch`, and one with `track: lts` or `latest` and `update-types: major`.
+Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. That is why the example in [Usage](#usage) runs the action in two jobs with a matrix: one with `update-types: minor, patch`, and one with `update-types: major`.
 
-```yaml
-jobs:
-  update:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - id: update
-        uses: p-chan/update-node-version@v0
-        with:
-          update-types: minor, patch
-          pull-request-branch: update-node-version
-      - uses: peter-evans/create-pull-request@v8
-        with:
-          branch: update-node-version
-          delete-branch: true
-          title: ${{ steps.update.outputs.title }}
-          commit-message: ${{ steps.update.outputs.title }}
-          body: ${{ steps.update.outputs.body }}
-          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+Keep them in separate jobs, not in steps of one job, because both update the same file. If the second matrix entry used `update-types: major, minor, patch` instead, it would open a duplicate of the `minor, patch` job's pull request once you are on the major version it follows. With `major` only, the major job skips minor and patch updates, so after you merge the major update, the pull request for it is not reopened. On the next run, the `minor, patch` job replaces the pull request for the previous major version with an update within the new major version on the same branch, or closes it when there is nothing to update.
 
-  update-major:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - id: update
-        uses: p-chan/update-node-version@v0
-        with:
-          track: lts
-          update-types: major
-          pull-request-branch: update-node-version-major
-      - uses: peter-evans/create-pull-request@v8
-        with:
-          branch: update-node-version-major
-          delete-branch: true
-          title: ${{ steps.update.outputs.title }}
-          commit-message: ${{ steps.update.outputs.title }}
-          body: ${{ steps.update.outputs.body }}
-          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
-```
+`track: lts` in the example applies to both jobs, but it only changes what the major job updates. In the `minor, patch` job, it only makes the action print a notice when it skips a major update. To move to non-LTS major versions too, replace `lts` with `latest`.
 
-Run them in separate jobs, because both update the same file. Without `update-types: major`, the second job opens a duplicate of the first job's pull request once you are on the major version it follows. With it, the second job skips minor and patch updates, so after you merge the major update, the pull request for it is not reopened. On the next run, the first job replaces the pull request for the previous major version with an update within the new major version on the same branch, or closes it when there is nothing to update.
+To get every update in one pull request instead, remove `strategy` and `update-types: ${{ matrix.update-types }}`, and replace `${{ matrix.branch }}` with a branch name such as `update-node-version`.
 
 ### Closed pull requests
 
@@ -160,7 +133,7 @@ When `pull-request-branch` is set, closing a pull request without merging skips 
 
 - The version is read from a hidden comment that the action adds to the pull request body.
 - Pull requests that `peter-evans/create-pull-request` closed by deleting their branch are not counted, and neither are merged pull requests. A pull request counts as closed by `peter-evans/create-pull-request` when the same account deleted its branch within 5 seconds of its closing.
-- Closing a pull request for a major update also holds back updates within the current major version until the new major version has a newer release. To keep getting them, use [separate pull requests for major and minor updates](#separate-pull-requests-for-major-and-minor-updates).
+- When major and minor updates share a pull request, closing a pull request for a major update also holds back updates within the current major version until the new major version has a newer release. [Separate pull requests for major and minor updates](#separate-pull-requests-for-major-and-minor-updates), as in [Usage](#usage), avoid this.
 - To get a skipped version after all, reopen the pull request. Its branch is deleted on the next run after you close it, because nothing is updated, so restore the branch first.
 - If the pull requests cannot be read, the action prints a warning and updates as usual.
 

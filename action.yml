@@ -13,15 +13,17 @@ inputs:
     default: .node-version
   track:
     description: >-
-      Which releases to follow.
-      `major`: the latest release of the current major version.
-      `lts`: the latest release of the newest LTS major version.
-      `latest`: the latest release of the newest major version.
-    required: true
+      Which major version a major update moves to.
+      `lts`: the newest LTS major version.
+      `latest`: the newest major version.
+      Required when `update-types` includes `major`.
+    required: false
+    default: ""
   update-types:
     description: >-
       The types of update to apply, separated by commas: `major`, `minor` and `patch`.
       The newest release of these types is used, and newer releases of other types are skipped.
+      Set `minor, patch` to stay on the current major version.
     required: false
     default: major, minor, patch
   cooldown:

@@ -2,7 +2,7 @@
 #
 # Arguments:
 #   $current  - the current version, e.g. "24.10.0" (without a leading "v")
-#   $track    - "major", "lts" or "latest"
+#   $track    - "lts", "latest", or "" to stay on the current major version
 #   $updateTypes - the update types to apply, e.g. ["major", "minor", "patch"]
 #   $cooldown - days a non-security release must age before it is used
 #   $now      - the current time in seconds since the epoch
@@ -46,7 +46,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
 # Releases that are past the cooldown, or skip it as security releases.
 | [$stable[] | select(.security or $today - (.date | days) >= $cooldown)] as $ready
 | def trackMajor($releases):
-    if $track == "major" then $cur[0]
+    if $track == "" then $cur[0]
     elif $track == "lts" then [$releases[] | select(.lts != false) | .v[0]] | max
     else [$releases[] | .v[0]] | max
     end;

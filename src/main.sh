@@ -64,17 +64,24 @@ if [[ -n ${RUNNER_OS:-} && $RUNNER_OS != Linux ]]; then
   error "update-node-version supports only Linux runners, but this runner is $RUNNER_OS."
 fi
 
-case $track in
-major | lts | latest) ;;
-"") error "The \`track\` input is required. Use \`major\`, \`lts\` or \`latest\`." ;;
-*) error "Invalid track \`$track\`. Use \`major\`, \`lts\` or \`latest\`." ;;
-esac
-
 # Accepts a list separated by commas, spaces or newlines.
 update_types_json=$(jq -R -s -c '[splits("[,[:space:]]+")] | map(select(. != "")) | unique' <<<"$update_types")
 if ! jq -e 'length > 0 and all(.[]; . == "major" or . == "minor" or . == "patch")' <<<"$update_types_json" >/dev/null; then
   error "Invalid update-types \`$update_types\`. Use one or more of \`major\`, \`minor\` and \`patch\`, separated by commas."
 fi
+
+# The track is where major updates go, so it is needed only for them. Without
+# it, updates stay on the current major version.
+case $track in
+lts | latest) ;;
+major) error "\`track: major\` was removed. To stay on the current major version, remove \`track\` and remove \`major\` from \`update-types\`, such as \`minor, patch\`." ;;
+"")
+  if jq -e 'any(.[]; . == "major")' <<<"$update_types_json" >/dev/null; then
+    error "The \`track\` input is required when \`update-types\` includes \`major\`. Use \`lts\` or \`latest\`, or set \`update-types\` to \`minor, patch\` to stay on the current major version."
+  fi
+  ;;
+*) error "Invalid track \`$track\`. Use \`lts\` or \`latest\`." ;;
+esac
 
 if [[ ! $cooldown =~ ^[0-9]{1,4}$ ]]; then
   error "Invalid cooldown \`$cooldown\`. Use a number of days from 0 to 9999."

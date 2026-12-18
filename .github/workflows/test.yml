@@ -47,7 +47,7 @@ jobs:
         uses: ./
         with:
           path: ${{ runner.temp }}/.node-version
-          track: major
+          update-types: minor, patch
       - env:
           UPDATED: ${{ steps.update.outputs.updated }}
           CURRENT_VERSION: ${{ steps.update.outputs.current-version }}

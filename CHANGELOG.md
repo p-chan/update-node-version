@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/p-chan/update-node-version/compare/v0.3.0...v0.4.0) (2026-12-18)
+
+
+### Features
+
+* add the `update-types` input ([#9](https://github.com/p-chan/update-node-version/issues/9)) ([33ec57c](https://github.com/p-chan/update-node-version/commit/33ec57ceb3e11ca2643fc70c1ee4a2c1330d46dc))
+* skip versions whose pull requests were closed ([#11](https://github.com/p-chan/update-node-version/issues/11)) ([57fa6f9](https://github.com/p-chan/update-node-version/commit/57fa6f9442758b007ef71e5f24d48ea9ea59631e))
+
 ## [0.3.0](https://github.com/p-chan/update-node-version/compare/v0.2.1...v0.3.0) (2026-12-18)
 
 

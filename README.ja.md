@@ -32,6 +32,7 @@ permissions:
 
 jobs:
   update:
+    if: github.ref == 'refs/heads/main' # main はデフォルトブランチ名に置き換える
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +51,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-`peter-evans/create-pull-request` は、更新がないときも実行します。別の方法で Node.js を上げたなどの理由で、バージョンのファイルがベースブランチと同じになると、ブランチを削除して PR を閉じます。PR をマージせずに閉じると、Dependabot と同じように、その PR の版は見送ります。[閉じた PR](#閉じた-pr)を参照してください。
+`if` の条件は、ほかのブランチでの手動実行を飛ばします。そのまま実行すると、開いている PR のブランチを上書きしたり削除したりするためです。`peter-evans/create-pull-request` は、更新がないときも実行します。別の方法で Node.js を上げたなどの理由で、バージョンのファイルがベースブランチと同じになると、ブランチを削除して PR を閉じます。PR をマージせずに閉じると、Dependabot と同じように、その PR の版は見送ります。[閉じた PR](#閉じた-pr)を参照してください。
 
 > [!NOTE]
 > `GITHUB_TOKEN` で PR を作るには、リポジトリか Organization の設定の Actions > General で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
@@ -106,6 +107,7 @@ Node.js 27 以降は、すべてのメジャーバージョンが最初の安定
 ```yaml
 jobs:
   update:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -124,6 +126,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 
   update-major:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

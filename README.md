@@ -32,6 +32,7 @@ permissions:
 
 jobs:
   update:
+    if: github.ref == 'refs/heads/main' # Replace main with your default branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +51,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-`peter-evans/create-pull-request` runs even when nothing is updated. When the version file no longer differs from the base branch, for example because you upgraded Node.js another way, it closes the pull request by deleting its branch. If you close a pull request without merging, the version it proposed is skipped, like Dependabot does. See [Closed pull requests](#closed-pull-requests).
+The `if` condition skips manual runs on other branches, which would otherwise overwrite or delete the branch of the open pull request. `peter-evans/create-pull-request` runs even when nothing is updated. When the version file no longer differs from the base branch, for example because you upgraded Node.js another way, it closes the pull request by deleting its branch. If you close a pull request without merging, the version it proposed is skipped, like Dependabot does. See [Closed pull requests](#closed-pull-requests).
 
 > [!NOTE]
 > To create pull requests with `GITHUB_TOKEN`, enable "Allow GitHub Actions to create and approve pull requests" in the repository or organization settings under Actions > General.
@@ -106,6 +107,7 @@ Upgrading to a new major version can take a while to test, and the current major
 ```yaml
 jobs:
   update:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -124,6 +126,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 
   update-major:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

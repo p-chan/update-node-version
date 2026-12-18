@@ -39,15 +39,17 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: lts
-      - if: steps.update.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@v8
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
+          delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
+
+`peter-evans/create-pull-request` は、更新がないときも実行します。別の方法で Node.js を上げたなどの理由で、バージョンのファイルがベースブランチと同じになると、ブランチを削除して PR を閉じます。
 
 > [!NOTE]
 > `GITHUB_TOKEN` で PR を作るには、リポジトリか Organization の設定の Actions > General で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
@@ -60,6 +62,7 @@ jobs:
 | --- | --- | --- |
 | `path` | `.node-version` | バージョンを書いたファイルのパスです。`.nvmrc` など、同じ形式のファイルにも使えます。 |
 | `track` | （必須） | どのリリースを追いかけるかです。`major`、`lts`、`latest` から選びます。[追従方針](#追従方針)を参照してください。0.3.0 より前の既定値は `major` だったので、以前の動きを保つには `track: major` を指定してください。 |
+| `update-types` | `major, minor, patch` | 適用する更新の種類です。カンマで区切って指定します。この種類の更新のうち最も新しいリリースを使い、それより新しい他の種類のリリースは見送ります。たとえば `track: lts` に `update-types: minor, patch` を付けると、今のメジャーバージョンにとどまります。 |
 | `cooldown` | `3` | リリース日（UTC）から何日たったら採用するかです。0 から 9999 まで指定できます。セキュリティリリースは待たずに採用します。 |
 
 ## 出力
@@ -95,7 +98,7 @@ Node.js 27 以降は、すべてのメジャーバージョンが最初の安定
 
 ### メジャーアップデートとマイナーアップデートの PR を分ける
 
-新しいメジャーバージョンへの移行は検証に時間がかかることがあり、その間も今のメジャーバージョンにはセキュリティリリースが出続けます。両方を別々の PR で受け取るには、action を2つのジョブで実行します。1つは `track: major` で実行し、もう1つは `track: lts` か `latest` で実行して、メジャーアップデートのときだけ PR を作ります。
+新しいメジャーバージョンへの移行は検証に時間がかかることがあり、その間も今のメジャーバージョンにはセキュリティリリースが出続けます。両方を別々の PR で受け取るには、action を2つのジョブで実行します。1つは `track: major` で実行し、もう1つは `track: lts` か `latest` に `update-types: major` を付けて実行します。
 
 ```yaml
 jobs:
@@ -107,10 +110,10 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: major
-      - if: steps.update.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@v8
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
+          delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
@@ -124,17 +127,18 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: lts
-      - if: steps.update.outputs.update-type == 'major'
-        uses: peter-evans/create-pull-request@v8
+          update-types: major
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version-major
+          delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-2つのジョブは同じファイルを更新するので、ジョブを分けて実行してください。`update-type` の条件がないと、2つ目のジョブが追いかけるメジャーバージョンに上がったあと、1つ目のジョブと同じ内容の PR をもう1つ作ります。どちらのジョブも、不要になった PR は閉じません。メジャーアップデートをマージしたときや、別の方法で Node.js を上げたときは、古くなった PR を自分で閉じてください。
+2つのジョブは同じファイルを更新するので、ジョブを分けて実行してください。`update-types: major` がないと、2つ目のジョブが追いかけるメジャーバージョンに上がったあと、1つ目のジョブと同じ内容の PR をもう1つ作ります。`update-types: major` を付けると、2つ目のジョブはマイナーアップデートとパッチアップデートを見送るので、メジャーアップデートをマージしたあとに PR を作り直しません。次の実行で、1つ目のジョブは前のメジャーバージョンの PR を、同じブランチで新しいメジャーバージョンの中の更新に差し替えます。更新がなければ、その PR を閉じます。
 
 ### cooldown
 

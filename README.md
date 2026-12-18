@@ -39,15 +39,17 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: lts
-      - if: steps.update.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@v8
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
+          delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
+
+`peter-evans/create-pull-request` runs even when nothing is updated. When the version file no longer differs from the base branch, for example because you upgraded Node.js another way, it closes the pull request by deleting its branch.
 
 > [!NOTE]
 > To create pull requests with `GITHUB_TOKEN`, enable "Allow GitHub Actions to create and approve pull requests" in the repository or organization settings under Actions > General.
@@ -60,6 +62,7 @@ jobs:
 | --- | --- | --- |
 | `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
 | `track` | (required) | Which releases to follow: `major`, `lts` or `latest`. See [Tracks](#tracks). Before 0.3.0 it defaulted to `major`, so set `track: major` to keep the old behavior. |
+| `update-types` | `major, minor, patch` | The types of update to apply, separated by commas. The newest release of these types is used, and newer releases of other types are skipped. For example, `track: lts` with `update-types: minor, patch` stays on the current major version. |
 | `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
 
 ## Outputs
@@ -95,7 +98,7 @@ Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always 
 
 ### Separate pull requests for major and minor updates
 
-Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. To get both as separate pull requests, run the action in two jobs: one with `track: major`, and one with `track: lts` or `latest` that opens a pull request only for a major update.
+Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. To get both as separate pull requests, run the action in two jobs: one with `track: major`, and one with `track: lts` or `latest` and `update-types: major`.
 
 ```yaml
 jobs:
@@ -107,10 +110,10 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: major
-      - if: steps.update.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@v8
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
+          delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
@@ -124,17 +127,18 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: lts
-      - if: steps.update.outputs.update-type == 'major'
-        uses: peter-evans/create-pull-request@v8
+          update-types: major
+      - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version-major
+          delete-branch: true
           title: ${{ steps.update.outputs.title }}
           commit-message: ${{ steps.update.outputs.title }}
           body: ${{ steps.update.outputs.body }}
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-Run them in separate jobs, because both update the same file. Without the `update-type` condition, the second job opens a duplicate of the first job's pull request once you are on the major version it follows. Neither job closes a pull request that is no longer needed: after you merge the major update, or upgrade Node.js another way, close the outdated pull requests yourself.
+Run them in separate jobs, because both update the same file. Without `update-types: major`, the second job opens a duplicate of the first job's pull request once you are on the major version it follows. With it, the second job skips minor and patch updates, so after you merge the major update, the pull request for it is not reopened. On the next run, the first job replaces the pull request for the previous major version with an update within the new major version on the same branch, or closes it when there is nothing to update.
 
 ### Cooldown
 

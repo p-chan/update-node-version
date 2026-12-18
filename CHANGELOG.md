@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/p-chan/update-node-version/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* `track: major` is removed. To stay on the current major version, remove `track` and remove `major` from `update-types`, such as `minor, patch`.
+
+### Features
+
+* replace `track: major` with `update-types: minor, patch` ([#14](https://github.com/p-chan/update-node-version/issues/14)) ([a526327](https://github.com/p-chan/update-node-version/commit/a52632749f42395594d9469d050e29d5f9054897))
+
+
+### Bug Fixes
+
+* update within a major version newer than the track ([#13](https://github.com/p-chan/update-node-version/issues/13)) ([fd82515](https://github.com/p-chan/update-node-version/commit/fd82515ef9e277600346315343ffb41545d16865))
+
 ## [0.4.0](https://github.com/p-chan/update-node-version/compare/v0.3.0...v0.4.0) (2026-12-18)
 
 

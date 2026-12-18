@@ -37,6 +37,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: update
         uses: p-chan/update-node-version@v0
+        with:
+          track: lts
       - if: steps.update.outputs.updated == 'true'
         uses: peter-evans/create-pull-request@v8
         with:
@@ -57,7 +59,7 @@ jobs:
 | 名前 | 既定値 | 説明 |
 | --- | --- | --- |
 | `path` | `.node-version` | バージョンを書いたファイルのパスです。`.nvmrc` など、同じ形式のファイルにも使えます。 |
-| `track` | `major` | どのリリースを追いかけるかです。[追従方針](#追従方針)を参照してください。 |
+| `track` | （必須） | どのリリースを追いかけるかです。`major`、`lts`、`latest` から選びます。[追従方針](#追従方針)を参照してください。0.3.0 より前の既定値は `major` だったので、以前の動きを保つには `track: major` を指定してください。 |
 | `cooldown` | `3` | リリース日（UTC）から何日たったら採用するかです。0 から 9999 まで指定できます。セキュリティリリースは待たずに採用します。 |
 
 ## 出力
@@ -90,6 +92,49 @@ jobs:
 Node.js 27 以降は、すべてのメジャーバージョンが最初の安定版のリリースから約半年で LTS になります。`latest` は新しいメジャーバージョンの最初の安定版が出たあとに、`lts` は LTS になったあとに上がります。どちらも cooldown の対象です。
 
 `27.0.0-alpha.0.3.0` のような Alpha 版を含め、プレリリースはすべて無視します。バージョンを下げることもありません。
+
+### メジャーアップデートとマイナーアップデートの PR を分ける
+
+新しいメジャーバージョンへの移行は検証に時間がかかることがあり、その間も今のメジャーバージョンにはセキュリティリリースが出続けます。両方を別々の PR で受け取るには、action を2つのジョブで実行します。1つは `track: major` で実行し、もう1つは `track: lts` か `latest` で実行して、メジャーアップデートのときだけ PR を作ります。
+
+```yaml
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        uses: p-chan/update-node-version@v0
+        with:
+          track: major
+      - if: steps.update.outputs.updated == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-node-version
+          title: ${{ steps.update.outputs.title }}
+          commit-message: ${{ steps.update.outputs.title }}
+          body: ${{ steps.update.outputs.body }}
+          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+
+  update-major:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        uses: p-chan/update-node-version@v0
+        with:
+          track: lts
+      - if: steps.update.outputs.update-type == 'major'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-node-version-major
+          title: ${{ steps.update.outputs.title }}
+          commit-message: ${{ steps.update.outputs.title }}
+          body: ${{ steps.update.outputs.body }}
+          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+```
+
+2つのジョブは同じファイルを更新するので、ジョブを分けて実行してください。`update-type` の条件がないと、2つ目のジョブが追いかけるメジャーバージョンに上がったあと、1つ目のジョブと同じ内容の PR をもう1つ作ります。どちらのジョブも、不要になった PR は閉じません。メジャーアップデートをマージしたときや、別の方法で Node.js を上げたときは、古くなった PR を自分で閉じてください。
 
 ### cooldown
 

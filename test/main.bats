@@ -13,7 +13,7 @@ setup() {
   # 2026-12-16T00:00:00Z
   export UPDATE_NODE_VERSION_NOW=1797379200
 
-  unset INPUT_PATH INPUT_COOLDOWN RUNNER_OS
+  unset INPUT_PATH INPUT_COOLDOWN INPUT_UPDATE_TYPES RUNNER_OS
   export INPUT_TRACK=major
 }
 
@@ -152,6 +152,78 @@ output_of() {
   [ "$(output_of cves | jq -c '[.[].ids[]]')" = '["CVE-2026-0001","NSWG-COR-2"]' ]
 }
 
+@test "applies an update whose type is in update-types" {
+  echo 22.30.0 >.node-version
+  export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES=major
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 26.15.0 ]
+  [ "$(output_of updated)" = true ]
+  [ "$(output_of update-type)" = major ]
+}
+
+@test "skips an update whose type is not in update-types" {
+  echo 24.20.0 >.node-version
+  export INPUT_UPDATE_TYPES=major
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.20.0 ]
+  [[ $output == *'::notice::Skipped the minor update of Node.js from 24.20.0 to 24.22.0 in .node-version, because update-types is `major`.'* ]]
+  [[ $output != *"Waiting for the 3-day cooldown"* ]]
+  [ "$(output_of updated)" = false ]
+  [ "$(output_of new-version)" = 24.20.0 ]
+  [ "$(output_of update-type)" = "" ]
+  [ "$(output_of security)" = false ]
+  [ "$(output_of cves)" = "[]" ]
+  [ "$(output_of title)" = "" ]
+  [ "$(output_of body)" = "" ]
+}
+
+@test "falls back to the newest release of an update type in update-types" {
+  echo 22.30.0 >.node-version
+  export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES="minor, patch"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 22.31.0 ]
+  [[ $output == *'::notice::Skipped the major update of Node.js from 22.30.0 to 26.15.0 in .node-version, because update-types is `minor, patch`.'* ]]
+  [[ $output == *"Waiting for the 3-day cooldown: v22.31.1."* ]]
+  [ "$(output_of update-type)" = minor ]
+  [ "$(output_of security)" = true ]
+}
+
+@test "does not wait for a release whose update type is not in update-types" {
+  echo 26.14.0 >.node-version
+  export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES=major
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 26.14.0 ]
+  [[ $output == *"Skipped the minor update of Node.js from 26.14.0 to 26.15.0"* ]]
+  [[ $output != *"is up to date"* ]]
+  [[ $output != *"Waiting for the 3-day cooldown"* ]]
+  [ "$(output_of updated)" = false ]
+}
+
+@test "accepts update-types separated by commas, spaces or newlines" {
+  echo 24.20.0 >.node-version
+  export INPUT_UPDATE_TYPES=$'patch,\n minor'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
 @test "does not report a security release from the same day as the current one across major versions" {
   echo 22.31.0 >.node-version
   export INPUT_TRACK=lts
@@ -226,6 +298,46 @@ output_of() {
   [ "$status" -eq 0 ]
   [ "$(cat .node-version)" = 27.1.0 ]
   [ "$(output_of cves)" = "[]" ]
+}
+
+@test "does not move to a major version whose releases are all in the cooldown" {
+  echo 24.20.0 >.node-version
+  export INPUT_TRACK=latest
+  jq '[{version: "v29.0.0", date: "2026-12-15", lts: false, security: false}] + .' "$BATS_TEST_DIRNAME/fixtures/index.json" >"$BATS_TEST_TMPDIR/index.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+  [ "$(output_of update-type)" = major ]
+  [[ $output == *"Waiting for the 3-day cooldown: v29.0.0."* ]]
+}
+
+@test "does not move to a pre-LTS release while the first LTS release is in the cooldown" {
+  echo 24.20.0 >.node-version
+  export INPUT_TRACK=lts
+  jq '[{version: "v29.1.0", date: "2026-12-15", lts: "Next", security: false},
+       {version: "v29.0.0", date: "2026-11-01", lts: false, security: false}] + .' \
+    "$BATS_TEST_DIRNAME/fixtures/index.json" >"$BATS_TEST_TMPDIR/index.json"
+  export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 26.15.0 ]
+  [[ $output == *"Waiting for the 3-day cooldown: v26.15.1, v29.1.0."* ]]
+}
+
+@test "stays on a major version newer than the track" {
+  echo 27.0.0 >.node-version
+  export INPUT_TRACK=lts
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 27.0.0 ]
+  [ "$(output_of updated)" = false ]
 }
 
 @test "updates to the newest major version with track latest, ignoring pre-releases" {
@@ -406,6 +518,19 @@ output_of() {
 
   [ "$status" -eq 1 ]
   [[ $output == *'::error::Invalid track `current`'* ]]
+}
+
+@test "fails on invalid update-types" {
+  echo 24.20.0 >.node-version
+
+  for value in "" "major, current"; do
+    export INPUT_UPDATE_TYPES=$value
+
+    run "$main"
+
+    [ "$status" -eq 1 ]
+    [[ $output == *"::error::Invalid update-types \`$value\`."* ]]
+  done
 }
 
 @test "fails on an invalid cooldown" {

@@ -3,6 +3,7 @@
 # Arguments:
 #   $current  - the current version, e.g. "24.10.0" (without a leading "v")
 #   $track    - "major", "lts" or "latest"
+#   $updateTypes - the update types to apply, e.g. ["major", "minor", "patch"]
 #   $cooldown - days a non-security release must age before it is used
 #   $now      - the current time in seconds since the epoch
 #   $path     - the path of the updated file, used in the pull request body
@@ -12,6 +13,9 @@
 
 def ver: ltrimstr("v") | split(".") | map(tonumber);
 def vstr: map(tostring) | join(".");
+# The part of the version that changes from $c, for a release with .v.
+def updateType($c):
+  if .v[0] != $c[0] then "major" elif .v[1] != $c[1] then "minor" else "patch" end;
 # Days since 1970-01-01 for a "YYYY-MM-DD" date. This avoids fromdateiso8601,
 # which depends on strptime of the platform.
 def days:
@@ -46,24 +50,43 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
 | [$index[0][]
     | select(.version | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
     | . + {v: (.version | ver), security: (.security == true)}] as $stable
-| (if $track == "major" then $cur[0]
-   elif $track == "lts" then [$stable[] | select(.lts != false) | .v[0]] | max
-   else [$stable[] | .v[0]] | max
-   end) as $major
+# Releases that are past the cooldown, or skip it as security releases.
+| [$stable[] | select(.security or $today - (.date | days) >= $cooldown)] as $ready
+| def trackMajor($releases):
+    if $track == "major" then $cur[0]
+    elif $track == "lts" then [$releases[] | select(.lts != false) | .v[0]] | max
+    else [$releases[] | .v[0]] | max
+    end;
+# The track moves only to a major version with a ready release. Releases of a
+# newer major version that the track would move to after the cooldown are only
+# reported as pending.
+  trackMajor($ready) as $major
+| trackMajor($stable) as $newestMajor
 | (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
+# When the track moves to a newer major version, releases of the current major
+# version are candidates too, for when major updates are not in update-types.
 # When the major version changes, releases of the new major version up to the
 # release date of the current version are not newer than the current one. Their
 # fixes are usually in the current version too, released on the same day, so
 # they are not reported as security releases. They still skip the cooldown, so
 # the update does not go back to a release without those fixes.
 | [$stable[]
-   | select(.v[0] == $major and .v > $cur)
-   | . + {later: ($major == $cur[0] or $currentDate == null or .date > $currentDate)}] as $newer
-| [$newer[] | select(.security or $today - (.date | days) >= $cooldown)] as $eligible
-| ($eligible | max_by(.v)) as $target
+   | . + {pendingOnly: (.v[0] == $newestMajor and .v[0] != $major and .v[0] != $cur[0])}
+   | select((.v[0] == $major or (.v[0] == $cur[0] and $cur[0] < $major)
+             or (.pendingOnly and ($track != "lts" or .lts != false)))
+            and .v > $cur)
+   | . + {
+       type: updateType($cur),
+       ready: (.security or $today - (.date | days) >= $cooldown),
+       later: (.v[0] == $cur[0] or $currentDate == null or .date > $currentDate)
+     }
+   | . + {allowed: (.type as $t | any($updateTypes[]; . == $t))}] as $newer
+| ([$newer[] | select(.allowed and .ready and (.pendingOnly | not))] | max_by(.v)) as $target
 | (if $target then $target.v else $cur end) as $new
-| ([$newer[] | select(.v <= $new and (.later or .v == $new))] | sort_by(.v)) as $releases
-| ([$newer[] | select(.v > $new)] | sort_by(.v) | map(.version)) as $pending
+| ([$newer[] | select(.v[0] == $new[0] and .v <= $new and (.later or .v == $new))] | sort_by(.v)) as $releases
+| ([$newer[] | select(.allowed and .v > $new)] | sort_by(.v) | map(.version)) as $pending
+# The newest ready release that is not applied because of its update type.
+| ([$newer[] | select((.allowed | not) and .ready and (.pendingOnly | not) and .v > $new)] | max_by(.v)) as $skipped
 | ($target != null and $target.security and $today - ($target.date | days) < $cooldown) as $skippedCooldown
 # The schedule and the vulnerability data are optional, so unexpected contents
 # are ignored. Type checks are used instead of try, which catches errors from
@@ -98,13 +121,8 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
     known: any($stable[]; .v == $cur),
     current: $current,
     new: $newVersion,
-    updateType: (
-      if $target == null then ""
-      elif $new[0] != $cur[0] then "major"
-      elif $new[1] != $cur[1] then "minor"
-      else "patch"
-      end
-    ),
+    updateType: (if $target then $target.type else "" end),
+    skipped: (if $skipped then {version: ($skipped.v | vstr), type: $skipped.type} else null end),
     major: $new[0],
     security: $security,
     pending: $pending,

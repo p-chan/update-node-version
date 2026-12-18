@@ -4,6 +4,7 @@ set -euo pipefail
 file=${INPUT_PATH:-.node-version}
 track=${INPUT_TRACK:-}
 cooldown=${INPUT_COOLDOWN:-3}
+update_types=${INPUT_UPDATE_TYPES-major, minor, patch}
 
 index_url=${UPDATE_NODE_VERSION_INDEX_URL:-https://nodejs.org/dist/index.json}
 schedule_url=${UPDATE_NODE_VERSION_SCHEDULE_URL:-https://raw.githubusercontent.com/nodejs/Release/main/schedule.json}
@@ -62,6 +63,12 @@ major | lts | latest) ;;
 "") error "The \`track\` input is required. Use \`major\`, \`lts\` or \`latest\`." ;;
 *) error "Invalid track \`$track\`. Use \`major\`, \`lts\` or \`latest\`." ;;
 esac
+
+# Accepts a list separated by commas, spaces or newlines.
+update_types_json=$(jq -R -s -c '[splits("[,[:space:]]+")] | map(select(. != "")) | unique' <<<"$update_types")
+if ! jq -e 'length > 0 and all(.[]; . == "major" or . == "minor" or . == "patch")' <<<"$update_types_json" >/dev/null; then
+  error "Invalid update-types \`$update_types\`. Use one or more of \`major\`, \`minor\` and \`patch\`, separated by commas."
+fi
 
 if [[ ! $cooldown =~ ^[0-9]{1,4}$ ]]; then
   error "Invalid cooldown \`$cooldown\`. Use a number of days from 0 to 9999."
@@ -123,6 +130,7 @@ result=$(
   jq -n \
     --arg current "$current" \
     --arg track "$track" \
+    --argjson updateTypes "$update_types_json" \
     --argjson cooldown "$cooldown" \
     --argjson now "$now" \
     --arg path "$file" \
@@ -148,8 +156,12 @@ if [[ $updated == true ]]; then
   # The replacement is unquoted, because bash 3.2 keeps quotes in it.
   printf '%s' "${raw/"$current"/$new}" >"$file"
   notice "Updated Node.js from $current to $new in $file."
-else
+elif [[ $(field '.skipped == null') == true ]]; then
   notice "Node.js $current in $file is up to date."
+fi
+
+if [[ $(field '.skipped != null') == true ]]; then
+  notice "Skipped the $(field .skipped.type) update of Node.js from $current to $(field .skipped.version) in $file, because update-types is \`$update_types\`."
 fi
 
 pending=$(field '.pending | join(", ")')

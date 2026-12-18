@@ -13,7 +13,7 @@ setup() {
   # 2026-12-16T00:00:00Z
   export UPDATE_NODE_VERSION_NOW=1797379200
 
-  unset INPUT_PATH INPUT_COOLDOWN INPUT_UPDATE_TYPES RUNNER_OS
+  unset INPUT_PATH INPUT_COOLDOWN INPUT_UPDATE_TYPES INPUT_PULL_REQUEST_BRANCH INPUT_TOKEN GITHUB_API_URL GITHUB_REPOSITORY RUNNER_OS
   export INPUT_TRACK=major
 }
 
@@ -663,4 +663,195 @@ output_of() {
 
   [ "$status" -eq 1 ]
   [[ $output == *"::error::Failed to fetch the Node.js release index"* ]]
+}
+
+# Serves $BATS_TEST_TMPDIR/api as the GitHub API. Query strings are ignored.
+start_api() {
+  mkdir -p "$BATS_TEST_TMPDIR/api/repos/owner/repo/issues"
+  python3 -c '
+import http.server, socketserver, sys, os
+os.chdir(sys.argv[1])
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args): pass
+with socketserver.TCPServer(("127.0.0.1", 0), Handler) as server:
+    open(sys.argv[2], "w").write(str(server.server_address[1]))
+    server.serve_forever()
+' "$BATS_TEST_TMPDIR/api" "$BATS_TEST_TMPDIR/port" 3>&- &
+  api_pid=$!
+  for _ in $(seq 50); do
+    [[ -s $BATS_TEST_TMPDIR/port ]] && break
+    sleep 0.1
+  done
+  [[ -s $BATS_TEST_TMPDIR/port ]]
+  export GITHUB_API_URL="http://127.0.0.1:$(cat "$BATS_TEST_TMPDIR/port")"
+  export GITHUB_REPOSITORY=owner/repo
+  export INPUT_PULL_REQUEST_BRANCH=update-node-version
+}
+
+teardown() {
+  if [[ -n ${api_pid:-} ]]; then
+    kill "$api_pid" 2>/dev/null || true
+  fi
+}
+
+# Writes a pull request for the version with the given state and close events.
+add_pull() {
+  local number=$1 state=$2 version=$3 merged=$4 events=$5
+  local pulls="$BATS_TEST_TMPDIR/api/repos/owner/repo/pulls"
+  [[ -f $pulls ]] || echo '[]' >"$pulls"
+  jq --argjson number "$number" --arg state "$state" --arg version "$version" --arg merged "$merged" '
+    . + [{number: $number, state: $state, merged_at: (if $merged == "" then null else $merged end),
+          body: "Update.\n\n<!-- update-node-version: \({path: ".node-version", version: $version} | tojson) -->"}]
+  ' "$pulls" >"$pulls.tmp" && mv "$pulls.tmp" "$pulls"
+  mkdir -p "$BATS_TEST_TMPDIR/api/repos/owner/repo/issues/$number"
+  echo "$events" >"$BATS_TEST_TMPDIR/api/repos/owner/repo/issues/$number/events"
+}
+
+@test "includes the version in the pull request body" {
+  echo 24.20.0 >.node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $(output_of body) == *'<!-- update-node-version: {"path":".node-version","version":"24.22.0"} -->' ]]
+}
+
+@test "skips a version whose pull request was closed without merging" {
+  echo 24.20.0 >.node-version
+  start_api
+  add_pull 3 closed 24.22.0 "" '[
+    {"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:00Z"},
+    {"event": "head_ref_deleted", "actor": {"login": "github-actions[bot]"}, "created_at": "2026-12-11T00:00:00Z"}]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.20.0 ]
+  [[ $output == *"::notice::Skipped the update of Node.js to 24.22.0, because pull request #3 for it was closed without merging."* ]]
+  [[ $output != *"is up to date"* ]]
+  [[ $output == *"Waiting for the 3-day cooldown: v24.22.1."* ]]
+  [ "$(output_of updated)" = false ]
+  [ "$(output_of new-version)" = 24.20.0 ]
+  [ "$(output_of title)" = "" ]
+}
+
+@test "updates when the closed pull request was for another version" {
+  echo 24.20.0 >.node-version
+  start_api
+  add_pull 3 closed 24.21.0 "" '[{"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:00Z"}]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
+@test "updates when the pull request was closed by deleting its branch" {
+  echo 24.20.0 >.node-version
+  start_api
+  # GitHub records the close first, a second before the branch deletion.
+  add_pull 3 closed 24.22.0 "" '[
+    {"event": "closed", "actor": {"login": "github-actions[bot]"}, "created_at": "2026-12-10T23:59:59Z"},
+    {"event": "head_ref_deleted", "actor": {"login": "github-actions[bot]"}, "created_at": "2026-12-11T00:00:00Z"}]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
+@test "updates when the pull request was merged or another one is open" {
+  echo 24.20.0 >.node-version
+  start_api
+  add_pull 3 closed 24.22.0 "2026-12-10T00:00:00Z" '[{"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:00Z"}]'
+
+  run "$main"
+
+  [ "$(cat .node-version)" = 24.22.0 ]
+
+  echo 24.20.0 >.node-version
+  add_pull 4 closed 24.22.0 "" '[{"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-11T00:00:00Z"}]'
+  add_pull 5 open 24.22.0 "" '[]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
+@test "updates with a warning when the pull requests cannot be read" {
+  echo 24.20.0 >.node-version
+  start_api
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $output == *"::warning::Failed to read the pull requests on update-node-version, so closed pull requests are not checked."* ]]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
+@test "skips a version closed again by a person after a reopen" {
+  echo 24.20.0 >.node-version
+  start_api
+  add_pull 3 closed 24.22.0 "" '[
+    {"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:00Z"},
+    {"event": "head_ref_deleted", "actor": {"login": "github-actions[bot]"}, "created_at": "2026-12-11T00:00:00Z"},
+    {"event": "head_ref_restored", "actor": {"login": "user"}, "created_at": "2026-12-12T00:00:00Z"},
+    {"event": "reopened", "actor": {"login": "user"}, "created_at": "2026-12-12T00:00:10Z"},
+    {"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-13T00:00:00Z"}]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.20.0 ]
+}
+
+@test "does not skip a version closed for another path" {
+  mkdir app
+  echo 24.20.0 >app/.node-version
+  export INPUT_PATH=app/.node-version
+  start_api
+  add_pull 3 closed 24.22.0 "" '[{"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:00Z"}]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat app/.node-version)" = 24.22.0 ]
+}
+
+@test "updates with a warning when the events cannot be read" {
+  echo 24.20.0 >.node-version
+  start_api
+  add_pull 3 closed 24.22.0 "" '[]'
+  rm "$BATS_TEST_TMPDIR/api/repos/owner/repo/issues/3/events"
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $output == *"::warning::Failed to read the pull requests on update-node-version"* ]]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
+@test "updates with a warning without GITHUB_REPOSITORY" {
+  echo 24.20.0 >.node-version
+  export INPUT_PULL_REQUEST_BRANCH=update-node-version
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [[ $output == *"::warning::GITHUB_REPOSITORY is not set"* ]]
+  [ "$(cat .node-version)" = 24.22.0 ]
+}
+
+@test "skips a version closed by a person who then deleted its branch" {
+  echo 24.20.0 >.node-version
+  start_api
+  add_pull 3 closed 24.22.0 "" '[
+    {"event": "closed", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:00Z"},
+    {"event": "head_ref_deleted", "actor": {"login": "user"}, "created_at": "2026-12-10T00:00:08Z"}]'
+
+  run "$main"
+
+  [ "$status" -eq 0 ]
+  [ "$(cat .node-version)" = 24.20.0 ]
 }

@@ -39,6 +39,7 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: lts
+          pull-request-branch: update-node-version
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
@@ -49,7 +50,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-`peter-evans/create-pull-request` runs even when nothing is updated. When the version file no longer differs from the base branch, for example because you upgraded Node.js another way, it closes the pull request by deleting its branch.
+`peter-evans/create-pull-request` runs even when nothing is updated. When the version file no longer differs from the base branch, for example because you upgraded Node.js another way, it closes the pull request by deleting its branch. If you close a pull request without merging, the version it proposed is skipped, like Dependabot does. See [Closed pull requests](#closed-pull-requests).
 
 > [!NOTE]
 > To create pull requests with `GITHUB_TOKEN`, enable "Allow GitHub Actions to create and approve pull requests" in the repository or organization settings under Actions > General.
@@ -64,6 +65,8 @@ jobs:
 | `track` | (required) | Which releases to follow: `major`, `lts` or `latest`. See [Tracks](#tracks). Before 0.3.0 it defaulted to `major`, so set `track: major` to keep the old behavior. |
 | `update-types` | `major, minor, patch` | The types of update to apply, separated by commas. The newest release of these types is used, and newer releases of other types are skipped. For example, `track: lts` with `update-types: minor, patch` stays on the current major version. |
 | `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
+| `pull-request-branch` | | The branch of the pull request, the same as the one passed to `peter-evans/create-pull-request`. When set, a version whose pull request was closed without merging is skipped. See [Closed pull requests](#closed-pull-requests). |
+| `token` | `${{ github.token }}` | The token to read the pull requests on `pull-request-branch`. It needs `pull-requests: read`. |
 
 ## Outputs
 
@@ -110,6 +113,7 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: major
+          pull-request-branch: update-node-version
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
@@ -128,6 +132,7 @@ jobs:
         with:
           track: lts
           update-types: major
+          pull-request-branch: update-node-version-major
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version-major
@@ -139,6 +144,16 @@ jobs:
 ```
 
 Run them in separate jobs, because both update the same file. Without `update-types: major`, the second job opens a duplicate of the first job's pull request once you are on the major version it follows. With it, the second job skips minor and patch updates, so after you merge the major update, the pull request for it is not reopened. On the next run, the first job replaces the pull request for the previous major version with an update within the new major version on the same branch, or closes it when there is nothing to update.
+
+### Closed pull requests
+
+When `pull-request-branch` is set, closing a pull request without merging skips the version it proposed, like Dependabot does. A newer version is proposed again, in a new pull request, and an older version is not used instead.
+
+- The version is read from a hidden comment that the action adds to the pull request body.
+- Pull requests that `peter-evans/create-pull-request` closed by deleting their branch are not counted, and neither are merged pull requests. A pull request counts as closed by `peter-evans/create-pull-request` when the same account deleted its branch within 5 seconds of its closing.
+- Closing a pull request for a major update also holds back updates within the current major version until the new major version has a newer release. To keep getting them, use [separate pull requests for major and minor updates](#separate-pull-requests-for-major-and-minor-updates).
+- To get a skipped version after all, reopen the pull request. Its branch is deleted on the next run after you close it, because nothing is updated, so restore the branch first.
+- If the pull requests cannot be read, the action prints a warning and updates as usual.
 
 ### Cooldown
 
@@ -169,6 +184,7 @@ Versions such as `24`, `24.11` and `lts/*` make the action fail, with a suggesti
 | Releases and security releases | [Node.js release index](https://nodejs.org/dist/index.json) |
 | End-of-life dates | [Node.js release schedule](https://github.com/nodejs/Release/blob/main/schedule.json) |
 | Vulnerabilities | [Node.js Security Working Group](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json) |
+| Closed pull requests | GitHub REST API, only with `pull-request-branch` |
 
 The release index is required. If the other sources are unavailable, the action prints a warning and continues without them.
 

@@ -30,6 +30,16 @@ inputs:
       Security releases are used without waiting.
     required: false
     default: "3"
+  pull-request-branch:
+    description: >-
+      The branch of the pull request, the same as the one passed to the action that creates it.
+      When set, a version whose pull request on this branch was closed without merging is skipped.
+    required: false
+    default: ""
+  token:
+    description: The token to read the pull requests on `pull-request-branch`.
+    required: false
+    default: ${{ github.token }}
 
 outputs:
   updated:
@@ -74,3 +84,5 @@ runs:
         INPUT_TRACK: ${{ inputs.track }}
         INPUT_UPDATE_TYPES: ${{ inputs.update-types }}
         INPUT_COOLDOWN: ${{ inputs.cooldown }}
+        INPUT_PULL_REQUEST_BRANCH: ${{ inputs.pull-request-branch }}
+        INPUT_TOKEN: ${{ inputs.token }}

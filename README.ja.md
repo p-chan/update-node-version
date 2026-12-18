@@ -39,6 +39,7 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: lts
+          pull-request-branch: update-node-version
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
@@ -49,7 +50,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-`peter-evans/create-pull-request` は、更新がないときも実行します。別の方法で Node.js を上げたなどの理由で、バージョンのファイルがベースブランチと同じになると、ブランチを削除して PR を閉じます。
+`peter-evans/create-pull-request` は、更新がないときも実行します。別の方法で Node.js を上げたなどの理由で、バージョンのファイルがベースブランチと同じになると、ブランチを削除して PR を閉じます。PR をマージせずに閉じると、Dependabot と同じように、その PR の版は見送ります。[閉じた PR](#閉じた-pr)を参照してください。
 
 > [!NOTE]
 > `GITHUB_TOKEN` で PR を作るには、リポジトリか Organization の設定の Actions > General で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
@@ -64,6 +65,8 @@ jobs:
 | `track` | （必須） | どのリリースを追いかけるかです。`major`、`lts`、`latest` から選びます。[追従方針](#追従方針)を参照してください。0.3.0 より前の既定値は `major` だったので、以前の動きを保つには `track: major` を指定してください。 |
 | `update-types` | `major, minor, patch` | 適用する更新の種類です。カンマで区切って指定します。この種類の更新のうち最も新しいリリースを使い、それより新しい他の種類のリリースは見送ります。たとえば `track: lts` に `update-types: minor, patch` を付けると、今のメジャーバージョンにとどまります。 |
 | `cooldown` | `3` | リリース日（UTC）から何日たったら採用するかです。0 から 9999 まで指定できます。セキュリティリリースは待たずに採用します。 |
+| `pull-request-branch` | | PR のブランチです。`peter-evans/create-pull-request` に渡すものと同じにします。指定すると、マージせずに閉じた PR の版は見送ります。[閉じた PR](#閉じた-pr)を参照してください。 |
+| `token` | `${{ github.token }}` | `pull-request-branch` の PR を読むためのトークンです。`pull-requests: read` の権限が必要です。 |
 
 ## 出力
 
@@ -110,6 +113,7 @@ jobs:
         uses: p-chan/update-node-version@v0
         with:
           track: major
+          pull-request-branch: update-node-version
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version
@@ -128,6 +132,7 @@ jobs:
         with:
           track: lts
           update-types: major
+          pull-request-branch: update-node-version-major
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: update-node-version-major
@@ -139,6 +144,16 @@ jobs:
 ```
 
 2つのジョブは同じファイルを更新するので、ジョブを分けて実行してください。`update-types: major` がないと、2つ目のジョブが追いかけるメジャーバージョンに上がったあと、1つ目のジョブと同じ内容の PR をもう1つ作ります。`update-types: major` を付けると、2つ目のジョブはマイナーアップデートとパッチアップデートを見送るので、メジャーアップデートをマージしたあとに PR を作り直しません。次の実行で、1つ目のジョブは前のメジャーバージョンの PR を、同じブランチで新しいメジャーバージョンの中の更新に差し替えます。更新がなければ、その PR を閉じます。
+
+### 閉じた PR
+
+`pull-request-branch` を指定すると、PR をマージせずに閉じたときに、Dependabot と同じように、その PR の版を見送ります。それより新しい版が出たら、新しい PR でまた提案します。古い版を代わりに使うことはありません。
+
+- 版は、action が PR の本文に埋め込む隠しコメントから読みます。
+- `peter-evans/create-pull-request` がブランチを削除して閉じた PR と、マージした PR は数えません。PR が閉じられた前後5秒以内に同じアカウントがブランチを削除していれば、`peter-evans/create-pull-request` が閉じたものとみなします。
+- メジャーアップデートの PR を閉じると、新しいメジャーバージョンの次のリリースが出るまで、今のメジャーバージョンの中の更新も止まります。それも受け取りたいときは、[メジャーアップデートとマイナーアップデートの PR を分けて](#メジャーアップデートとマイナーアップデートの-pr-を分ける)ください。
+- 見送った版をやはり使いたいときは、PR を開き直してください。PR を閉じたあとの実行では更新がないので、PR のブランチは削除されます。先にブランチを復元してください。
+- PR を読めないときは、警告を出していつもどおり更新します。
 
 ### cooldown
 
@@ -169,6 +184,7 @@ jobs:
 | リリースとセキュリティリリース | [Node.js のリリース一覧](https://nodejs.org/dist/index.json) |
 | サポート終了日 | [Node.js のリリーススケジュール](https://github.com/nodejs/Release/blob/main/schedule.json) |
 | 脆弱性 | [Node.js Security Working Group](https://github.com/nodejs/security-wg/blob/main/vuln/core/index.json) |
+| 閉じた PR | GitHub REST API（`pull-request-branch` を指定したときだけ） |
 
 リリース一覧は必須です。ほかの取得元が使えないときは、警告を出してそのデータなしで続けます。
 

@@ -5,11 +5,14 @@ file=${INPUT_PATH:-.node-version}
 track=${INPUT_TRACK:-}
 cooldown=${INPUT_COOLDOWN:-3}
 update_types=${INPUT_UPDATE_TYPES-major, minor, patch}
+pr_branch=${INPUT_PULL_REQUEST_BRANCH:-}
+token=${INPUT_TOKEN:-}
 
 index_url=${UPDATE_NODE_VERSION_INDEX_URL:-https://nodejs.org/dist/index.json}
 schedule_url=${UPDATE_NODE_VERSION_SCHEDULE_URL:-https://raw.githubusercontent.com/nodejs/Release/main/schedule.json}
 vulns_url=${UPDATE_NODE_VERSION_VULNS_URL:-https://raw.githubusercontent.com/nodejs/security-wg/main/vuln/core/index.json}
 now=${UPDATE_NODE_VERSION_NOW:-$(date +%s)}
+api_url=${GITHUB_API_URL:-https://api.github.com}
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -45,11 +48,14 @@ output() {
   fi
 }
 
-# Downloads JSON of the given type. The contents are checked too, because some
-# curl versions exit with 0 on errors when retrying.
+# Downloads JSON of the given type, with an optional curl config file. The
+# contents are checked too, because some curl versions exit with 0 on errors
+# when retrying.
 fetch() {
   rm -f "$2"
-  curl --fail --silent --show-error --location --retry 3 --output "$2" "$1" &&
+  # With a config file, which holds the token, --disable ignores the default
+  # curl config, which could log the token.
+  curl ${4:+--disable --config "$4"} --fail --silent --show-error --location --retry 3 --output "$2" "$1" &&
     [[ -s $2 ]] &&
     jq -e -s --arg type "$3" 'length == 1 and (.[0] | type == $type)' "$2" >/dev/null 2>&1
 }
@@ -126,9 +132,10 @@ fi
 
 current=${BASH_REMATCH[1]}
 
-result=$(
+resolve() {
   jq -n \
     --arg current "$current" \
+    --argjson dismissed "$1" \
     --arg track "$track" \
     --argjson updateTypes "$update_types_json" \
     --argjson cooldown "$cooldown" \
@@ -137,8 +144,74 @@ result=$(
     --slurpfile index "$tmp/index.json" \
     --slurpfile schedule "$tmp/schedule.json" \
     --slurpfile vulns "$tmp/vulns.json" \
-    --from-file "$script_dir/resolve.jq"
-) || error "Failed to read the Node.js release data. The data may be in an unexpected format."
+    -L "$script_dir" --from-file "$script_dir/resolve.jq"
+}
+
+# Prints the number of a pull request for the version that was closed without
+# merging, on the pull-request-branch branch. Pull requests that
+# create-pull-request closed by deleting their branch are not counted, and an
+# open pull request for the version takes precedence.
+find_dismissed() {
+  local version=$1 head pulls number
+  printf 'header = "Accept: application/vnd.github+json"\n' >"$tmp/curlrc"
+  if [[ -n $token ]]; then
+    printf 'header = "Authorization: Bearer %s"\n' "$token" >>"$tmp/curlrc"
+  fi
+  head=$(jq -rn --arg v "${GITHUB_REPOSITORY%%/*}:$pr_branch" '$v | @uri')
+  fetch "$api_url/repos/$GITHUB_REPOSITORY/pulls?state=all&head=$head&sort=created&direction=desc&per_page=100" \
+    "$tmp/pulls.json" array "$tmp/curlrc" || return 1
+  pulls=$(
+    jq -c --arg path "$file" --arg version "$version" '
+      [.[]
+        | select(any(.body // "" | scan("<!-- update-node-version: (\\{[^\\n]*?\\}) -->")[0];
+            (try fromjson catch null) as $m | $m.path? == $path and $m.version? == $version))]
+    ' "$tmp/pulls.json"
+  ) || return 1
+  if jq -e 'any(.[]; .state == "open")' <<<"$pulls" >/dev/null; then
+    return 0
+  fi
+  for number in $(jq -r '.[] | select(.merged_at == null) | .number' <<<"$pulls"); do
+    # Events are listed oldest first, so all pages are read, up to 1,000 events.
+    echo '[]' >"$tmp/events.json"
+    for page in 1 2 3 4 5 6 7 8 9 10; do
+      fetch "$api_url/repos/$GITHUB_REPOSITORY/issues/$number/events?per_page=100&page=$page" \
+        "$tmp/page.json" array "$tmp/curlrc" || return 1
+      jq -s '.[0] + .[1]' "$tmp/events.json" "$tmp/page.json" >"$tmp/merged.json"
+      mv "$tmp/merged.json" "$tmp/events.json"
+      [[ $(jq length "$tmp/page.json") -eq 100 ]] || break
+    done
+    # When create-pull-request deletes the branch, GitHub closes the pull
+    # request, and the two events by the same actor are a second or so apart.
+    # A person who closes it and then clicks "Delete branch" takes longer, and
+    # otherwise the branch is deleted on a later run.
+    if jq -e -L "$script_dir" 'include "dates";
+      (map(select(.event == "closed")) | last) as $closed
+      | $closed != null and (any(.[];
+          ((.created_at | seconds) - ($closed.created_at | seconds)) as $delay
+          | .event == "head_ref_deleted" and .actor.login == $closed.actor.login
+            and ($delay | fabs) <= 5) | not)
+    ' "$tmp/events.json" >/dev/null; then
+      echo "$number"
+      return 0
+    fi
+  done
+}
+
+result=$(resolve '[]') ||
+  error "Failed to read the Node.js release data. The data may be in an unexpected format."
+
+if [[ -n $pr_branch && $(jq -r .updated <<<"$result") == true ]]; then
+  candidate=$(jq -r .new <<<"$result")
+  if [[ -z ${GITHUB_REPOSITORY:-} ]]; then
+    warning "GITHUB_REPOSITORY is not set, so closed pull requests are not checked."
+  elif ! dismissed_pr=$(find_dismissed "$candidate"); then
+    warning "Failed to read the pull requests on $pr_branch, so closed pull requests are not checked."
+  elif [[ -n $dismissed_pr ]]; then
+    result=$(resolve "$(jq -cn --arg v "$candidate" '[$v]')") ||
+      error "Failed to read the Node.js release data. The data may be in an unexpected format."
+    notice "Skipped the update of Node.js to $candidate, because pull request #$dismissed_pr for it was closed without merging. To get it, restore its branch and reopen it."
+  fi
+fi
 
 field() {
   jq -r "$1" <<<"$result"
@@ -156,7 +229,7 @@ if [[ $updated == true ]]; then
   # The replacement is unquoted, because bash 3.2 keeps quotes in it.
   printf '%s' "${raw/"$current"/$new}" >"$file"
   notice "Updated Node.js from $current to $new in $file."
-elif [[ $(field '.skipped == null') == true ]]; then
+elif [[ $(field '.skipped == null and .dismissed == null') == true ]]; then
   notice "Node.js $current in $file is up to date."
 fi
 

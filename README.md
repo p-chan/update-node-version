@@ -59,7 +59,7 @@ jobs:
 | Name | Default | Description |
 | --- | --- | --- |
 | `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
-| `track` | (required) | Which releases to follow: `major`, `lts` or `latest`. See [Tracks](#tracks). |
+| `track` | (required) | Which releases to follow: `major`, `lts` or `latest`. See [Tracks](#tracks). Before 0.3.0 it defaulted to `major`, so set `track: major` to keep the old behavior. |
 | `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
 
 ## Outputs
@@ -134,7 +134,7 @@ jobs:
           labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
 ```
 
-Run them in separate jobs, because both update the same file. Without the `update-type` condition, the second job opens the same pull request as the first once you are on the newest major version. After you merge the major update, close the pull request for the previous major version yourself.
+Run them in separate jobs, because both update the same file. Without the `update-type` condition, the second job opens a duplicate of the first job's pull request once you are on the major version it follows. Neither job closes a pull request that is no longer needed: after you merge the major update, or upgrade Node.js another way, close the outdated pull requests yourself.
 
 ### Cooldown
 

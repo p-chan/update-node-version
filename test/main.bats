@@ -388,7 +388,8 @@ output_of() {
 
 @test "fails without a track" {
   echo 24.20.0 >.node-version
-  unset INPUT_TRACK
+  # The runner passes an empty value for an omitted input.
+  export INPUT_TRACK=
 
   run "$main"
 

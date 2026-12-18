@@ -121,9 +121,9 @@ Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always 
 
 Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. That is why the example in [Usage](#usage) runs the action in two jobs with a matrix: one with `update-types: minor, patch`, and one with `update-types: major`.
 
-Run them in separate jobs, because both update the same file. Without `update-types: major`, the second job opens a duplicate of the first job's pull request once you are on the major version it follows. With it, the second job skips minor and patch updates, so after you merge the major update, the pull request for it is not reopened. On the next run, the first job replaces the pull request for the previous major version with an update within the new major version on the same branch, or closes it when there is nothing to update.
+Keep them in separate jobs, not in steps of one job, because both update the same file. If the second matrix entry used `update-types: major, minor, patch` instead, it would open a duplicate of the `minor, patch` job's pull request once you are on the major version it follows. With `major` only, the major job skips minor and patch updates, so after you merge the major update, the pull request for it is not reopened. On the next run, the `minor, patch` job replaces the pull request for the previous major version with an update within the new major version on the same branch, or closes it when there is nothing to update.
 
-In the first job, `track: lts` does not change what is updated. It only makes the action print a notice when it skips a major update.
+`track: lts` in the example applies to both jobs, but it only changes what the major job updates. In the `minor, patch` job, it only makes the action print a notice when it skips a major update. To move to non-LTS major versions too, replace `lts` with `latest`.
 
 To get every update in one pull request instead, remove `strategy` and `update-types: ${{ matrix.update-types }}`, and replace `${{ matrix.branch }}` with a branch name such as `update-node-version`.
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/p-chan/update-node-version/compare/v0.2.1...v0.3.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* `track` no longer defaults to `major`. Set it to `major`, `lts` or `latest`.
+
+### Features
+
+* require the `track` input ([#7](https://github.com/p-chan/update-node-version/issues/7)) ([465fe57](https://github.com/p-chan/update-node-version/commit/465fe5742d9d7554971c628e22a41f0adf928207))
+
 ## [0.2.1](https://github.com/p-chan/update-node-version/compare/v0.2.0...v0.2.1) (2026-12-17)
 
 

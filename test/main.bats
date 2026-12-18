@@ -329,15 +329,15 @@ output_of() {
   [[ $output == *"Waiting for the 3-day cooldown: v26.15.1, v29.1.0."* ]]
 }
 
-@test "stays on a major version newer than the track" {
+@test "updates within a major version newer than the track" {
   echo 27.0.0 >.node-version
   export INPUT_TRACK=lts
 
   run "$main"
 
   [ "$status" -eq 0 ]
-  [ "$(cat .node-version)" = 27.0.0 ]
-  [ "$(output_of updated)" = false ]
+  [ "$(cat .node-version)" = 27.1.0 ]
+  [ "$(output_of update-type)" = minor ]
 }
 
 @test "updates to the newest major version with track latest, ignoring pre-releases" {

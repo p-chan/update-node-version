@@ -56,8 +56,9 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
   trackMajor($ready) as $major
 | trackMajor($stable) as $newestMajor
 | (first($stable[] | select(.v == $cur) | .date) // null) as $currentDate
-# When the track moves to a newer major version, releases of the current major
-# version are candidates too, for when major updates are not in update-types.
+# Releases of the current major version are always candidates, for when major
+# updates are not in update-types, and when the current major version is newer
+# than the track.
 # When the major version changes, releases of the new major version up to the
 # release date of the current version are not newer than the current one. Their
 # fixes are usually in the current version too, released on the same day, so
@@ -65,7 +66,7 @@ def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
 # the update does not go back to a release without those fixes.
 | [$stable[]
    | . + {pendingOnly: (.v[0] == $newestMajor and .v[0] != $major and .v[0] != $cur[0])}
-   | select((.v[0] == $major or (.v[0] == $cur[0] and $cur[0] < $major)
+   | select((.v[0] == $major or .v[0] == $cur[0]
              or (.pendingOnly and ($track != "lts" or .lts != false)))
             and .v > $cur)
    | . + {

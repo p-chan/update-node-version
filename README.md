@@ -37,6 +37,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: update
         uses: p-chan/update-node-version@v0
+        with:
+          track: lts
       - if: steps.update.outputs.updated == 'true'
         uses: peter-evans/create-pull-request@v8
         with:
@@ -57,7 +59,7 @@ jobs:
 | Name | Default | Description |
 | --- | --- | --- |
 | `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
-| `track` | `major` | Which releases to follow. See [Tracks](#tracks). |
+| `track` | (required) | Which releases to follow: `major`, `lts` or `latest`. See [Tracks](#tracks). |
 | `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
 
 ## Outputs
@@ -90,6 +92,49 @@ jobs:
 From Node.js 27, every major version becomes LTS about six months after its first stable release. `latest` moves to a new major version after its first stable release, and `lts` moves after it becomes LTS, both subject to the cooldown.
 
 Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always ignored, and the version is never downgraded.
+
+### Separate pull requests for major and minor updates
+
+Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. To get both as separate pull requests, run the action in two jobs: one with `track: major`, and one with `track: lts` or `latest` that opens a pull request only for a major update.
+
+```yaml
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        uses: p-chan/update-node-version@v0
+        with:
+          track: major
+      - if: steps.update.outputs.updated == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-node-version
+          title: ${{ steps.update.outputs.title }}
+          commit-message: ${{ steps.update.outputs.title }}
+          body: ${{ steps.update.outputs.body }}
+          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+
+  update-major:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        uses: p-chan/update-node-version@v0
+        with:
+          track: lts
+      - if: steps.update.outputs.update-type == 'major'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-node-version-major
+          title: ${{ steps.update.outputs.title }}
+          commit-message: ${{ steps.update.outputs.title }}
+          body: ${{ steps.update.outputs.body }}
+          labels: ${{ steps.update.outputs.security == 'true' && 'security' || '' }}
+```
+
+Run them in separate jobs, because both update the same file. Without the `update-type` condition, the second job opens the same pull request as the first once you are on the newest major version. After you merge the major update, close the pull request for the previous major version yourself.
 
 ### Cooldown
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 file=${INPUT_PATH:-.node-version}
-track=${INPUT_TRACK:-major}
+track=${INPUT_TRACK:-}
 cooldown=${INPUT_COOLDOWN:-3}
 
 index_url=${UPDATE_NODE_VERSION_INDEX_URL:-https://nodejs.org/dist/index.json}
@@ -59,6 +59,7 @@ fi
 
 case $track in
 major | lts | latest) ;;
+"") error "The \`track\` input is required. Use \`major\`, \`lts\` or \`latest\`." ;;
 *) error "Invalid track \`$track\`. Use \`major\`, \`lts\` or \`latest\`." ;;
 esac
 

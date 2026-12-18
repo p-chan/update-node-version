@@ -17,8 +17,7 @@ inputs:
       `major`: the latest release of the current major version.
       `lts`: the latest release of the newest LTS major version.
       `latest`: the latest release of the newest major version.
-    required: false
-    default: major
+    required: true
   cooldown:
     description: >-
       Days after its release date (UTC) before a release is used, from 0 to 9999.

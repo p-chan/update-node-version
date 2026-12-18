@@ -13,7 +13,8 @@ setup() {
   # 2026-12-16T00:00:00Z
   export UPDATE_NODE_VERSION_NOW=1797379200
 
-  unset INPUT_PATH INPUT_TRACK INPUT_COOLDOWN RUNNER_OS
+  unset INPUT_PATH INPUT_COOLDOWN RUNNER_OS
+  export INPUT_TRACK=major
 }
 
 # Prints the value of an output, including multiline values.
@@ -382,6 +383,17 @@ output_of() {
 
   [ "$status" -eq 1 ]
   [[ $output == *"::error::update-node-version supports only Linux runners, but this runner is Windows."* ]]
+  [ "$(cat .node-version)" = 24.20.0 ]
+}
+
+@test "fails without a track" {
+  echo 24.20.0 >.node-version
+  unset INPUT_TRACK
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::The `track` input is required.'* ]]
   [ "$(cat .node-version)" = 24.20.0 ]
 }
 

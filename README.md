@@ -63,8 +63,8 @@ The `if` condition skips manual runs on other branches, which would otherwise ov
 | Name | Default | Description |
 | --- | --- | --- |
 | `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
-| `track` | (required) | Which releases to follow: `major`, `lts` or `latest`. See [Tracks](#tracks). Before 0.3.0 it defaulted to `major`, so set `track: major` to keep the old behavior. |
-| `update-types` | `major, minor, patch` | The types of update to apply, separated by commas. The newest release of these types is used, and newer releases of other types are skipped. For example, `track: lts` with `update-types: minor, patch` stays on the current major version. |
+| `track` | | Which major version a major update moves to: `lts` or `latest`. Required when `update-types` includes `major`. See [Tracks](#tracks). |
+| `update-types` | `major, minor, patch` | The types of update to apply, separated by commas. The newest release of these types is used, and newer releases of other types are skipped. Set `minor, patch` to stay on the current major version. Before 0.5.0, this was `track: major`: to migrate, remove `track` and remove `major` from `update-types`. |
 | `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
 | `pull-request-branch` | | The branch of the pull request, the same as the one passed to `peter-evans/create-pull-request`. When set, a version whose pull request was closed without merging is skipped. See [Closed pull requests](#closed-pull-requests). |
 | `token` | `${{ github.token }}` | The token to read the pull requests on `pull-request-branch`. It needs `pull-requests: read`. |
@@ -88,13 +88,19 @@ The `if` condition skips manual runs on other branches, which would otherwise ov
 
 ### Tracks
 
-| Track | Updates to | Example from `22.x` when 24 is the newest LTS and 25 is the newest major |
-| --- | --- | --- |
-| `major` | The latest release of the current major version | The latest `22.x` |
-| `lts` | The latest release of the newest LTS major version | The latest `24.x` |
-| `latest` | The latest release of the newest major version, including non-LTS ones | The latest `25.x` |
+`track` decides which major version a major update moves to. Without major updates, `track` is not needed.
 
-`major` never makes breaking changes, so you can merge its pull requests with confidence and upgrade the major version yourself. `lts` and `latest` move to a new major version, which can include breaking changes, so review their pull requests as a major upgrade.
+| Inputs | Updates to | Example from `22.x` when 24 is the newest LTS and 25 is the newest major |
+| --- | --- | --- |
+| `update-types: minor, patch` | The latest release of the current major version | The latest `22.x` |
+| `track: lts` | The latest release of the newest LTS major version | The latest `24.x` |
+| `track: latest` | The latest release of the newest major version, including non-LTS ones | The latest `25.x` |
+
+`update-types: minor, patch` never makes breaking changes, so you can merge its pull requests with confidence and upgrade the major version yourself. `lts` and `latest` move to a new major version, which can include breaking changes, so review their pull requests as a major upgrade.
+
+With `track` and `update-types` without `major`, the action stays on the current major version too, and prints a notice when it skips a major update to the major version `track` follows. Without `track`, newer major versions are not checked.
+
+When the current major version is newer than the one `track` follows, such as a non-LTS version with `track: lts`, the action updates within the current major version and never downgrades.
 
 From Node.js 27, every major version becomes LTS about six months after its first stable release. `latest` moves to a new major version after its first stable release, and `lts` moves after it becomes LTS, both subject to the cooldown.
 
@@ -102,7 +108,7 @@ Pre-releases, including alpha releases such as `27.0.0-alpha.0.3.0`, are always 
 
 ### Separate pull requests for major and minor updates
 
-Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. To get both as separate pull requests, run the action in two jobs: one with `track: major`, and one with `track: lts` or `latest` and `update-types: major`.
+Upgrading to a new major version can take a while to test, and the current major version keeps getting security releases in the meantime. To get both as separate pull requests, run the action in two jobs: one with `update-types: minor, patch`, and one with `track: lts` or `latest` and `update-types: major`.
 
 ```yaml
 jobs:
@@ -114,7 +120,7 @@ jobs:
       - id: update
         uses: p-chan/update-node-version@v0
         with:
-          track: major
+          update-types: minor, patch
           pull-request-branch: update-node-version
       - uses: peter-evans/create-pull-request@v8
         with:

@@ -14,7 +14,9 @@ setup() {
   export UPDATE_NODE_VERSION_NOW=1797379200
 
   unset INPUT_PATH INPUT_COOLDOWN INPUT_UPDATE_TYPES INPUT_PULL_REQUEST_BRANCH INPUT_TOKEN GITHUB_API_URL GITHUB_REPOSITORY RUNNER_OS
-  export INPUT_TRACK=major
+  # Stay on the current major version unless a test sets a track.
+  export INPUT_TRACK=
+  export INPUT_UPDATE_TYPES="minor, patch"
 }
 
 # Prints the value of an output, including multiline values.
@@ -32,6 +34,8 @@ output_of() {
   run "$main"
 
   [ "$status" -eq 0 ]
+  # Without a track, newer major versions are not reported as skipped.
+  [[ $output != *"Skipped"* ]]
   [ "$(cat .node-version)" = 24.22.0 ]
   [[ $output == *"Waiting for the 3-day cooldown: v24.22.1."* ]]
   [ "$(output_of updated)" = true ]
@@ -142,6 +146,7 @@ output_of() {
 @test "updates to the newest LTS major version with track lts" {
   echo 22.30.0 >.node-version
   export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES="major, minor, patch"
 
   run "$main"
 
@@ -167,13 +172,13 @@ output_of() {
 
 @test "skips an update whose type is not in update-types" {
   echo 24.20.0 >.node-version
-  export INPUT_UPDATE_TYPES=major
+  export INPUT_UPDATE_TYPES=patch
 
   run "$main"
 
   [ "$status" -eq 0 ]
   [ "$(cat .node-version)" = 24.20.0 ]
-  [[ $output == *'::notice::Skipped the minor update of Node.js from 24.20.0 to 24.22.0 in .node-version, because update-types is `major`.'* ]]
+  [[ $output == *'::notice::Skipped the minor update of Node.js from 24.20.0 to 24.22.0 in .node-version, because update-types is `patch`.'* ]]
   [[ $output != *"Waiting for the 3-day cooldown"* ]]
   [ "$(output_of updated)" = false ]
   [ "$(output_of new-version)" = 24.20.0 ]
@@ -227,6 +232,7 @@ output_of() {
 @test "does not report a security release from the same day as the current one across major versions" {
   echo 22.31.0 >.node-version
   export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES="major, minor, patch"
 
   run "$main"
 
@@ -243,6 +249,7 @@ output_of() {
 @test "reports fixed vulnerabilities as security across major versions" {
   echo 22.30.0 >.node-version
   export INPUT_TRACK=latest
+  export INPUT_UPDATE_TYPES="major, minor, patch"
 
   run "$main"
 
@@ -256,6 +263,7 @@ output_of() {
 @test "does not count a vulnerability as fixed when its patched ranges are not understood" {
   echo 22.30.0 >.node-version
   export INPUT_TRACK=latest
+  export INPUT_UPDATE_TYPES="major, minor, patch"
   echo '{"1": {"vulnerable": "22.x", "patched": ">=22.30.0 <23.0.0 || ^27.0.0"}}' >"$BATS_TEST_TMPDIR/vulns.json"
   export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
 
@@ -290,6 +298,7 @@ output_of() {
 @test "does not count a vulnerability as fixed when its ranges are not understood" {
   echo 22.30.0 >.node-version
   export INPUT_TRACK=latest
+  export INPUT_UPDATE_TYPES="major, minor, patch"
   echo '{"1": {"vulnerable": "22.x || >=27.0.0 <27.2.0", "patched": "^22.31.0"}}' >"$BATS_TEST_TMPDIR/vulns.json"
   export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
 
@@ -303,6 +312,7 @@ output_of() {
 @test "does not move to a major version whose releases are all in the cooldown" {
   echo 24.20.0 >.node-version
   export INPUT_TRACK=latest
+  export INPUT_UPDATE_TYPES="major, minor, patch"
   jq '[{version: "v29.0.0", date: "2026-12-15", lts: false, security: false}] + .' "$BATS_TEST_DIRNAME/fixtures/index.json" >"$BATS_TEST_TMPDIR/index.json"
   export UPDATE_NODE_VERSION_INDEX_URL="file://$BATS_TEST_TMPDIR/index.json"
 
@@ -317,6 +327,7 @@ output_of() {
 @test "does not move to a pre-LTS release while the first LTS release is in the cooldown" {
   echo 24.20.0 >.node-version
   export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES="major, minor, patch"
   jq '[{version: "v29.1.0", date: "2026-12-15", lts: "Next", security: false},
        {version: "v29.0.0", date: "2026-11-01", lts: false, security: false}] + .' \
     "$BATS_TEST_DIRNAME/fixtures/index.json" >"$BATS_TEST_TMPDIR/index.json"
@@ -332,6 +343,7 @@ output_of() {
 @test "updates within a major version newer than the track" {
   echo 27.0.0 >.node-version
   export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES="major, minor, patch"
 
   run "$main"
 
@@ -343,6 +355,7 @@ output_of() {
 @test "updates to the newest major version with track latest, ignoring pre-releases" {
   echo 24.20.0 >.node-version
   export INPUT_TRACK=latest
+  export INPUT_UPDATE_TYPES="major, minor, patch"
 
   run "$main"
 
@@ -353,6 +366,7 @@ output_of() {
 @test "lists only releases since the current one when the major version changes" {
   echo 24.22.0 >.node-version
   export INPUT_TRACK=latest
+  export INPUT_UPDATE_TYPES="major, minor, patch"
   echo '{}' >"$BATS_TEST_TMPDIR/vulns.json"
   export UPDATE_NODE_VERSION_VULNS_URL="file://$BATS_TEST_TMPDIR/vulns.json"
 
@@ -370,6 +384,7 @@ output_of() {
 @test "never downgrades" {
   echo 27.1.0 >.node-version
   export INPUT_TRACK=lts
+  export INPUT_UPDATE_TYPES="major, minor, patch"
 
   run "$main"
 
@@ -498,15 +513,27 @@ output_of() {
   [ "$(cat .node-version)" = 24.20.0 ]
 }
 
-@test "fails without a track" {
+@test "fails without a track when update-types includes major" {
   echo 24.20.0 >.node-version
   # The runner passes an empty value for an omitted input.
   export INPUT_TRACK=
+  unset INPUT_UPDATE_TYPES
 
   run "$main"
 
   [ "$status" -eq 1 ]
-  [[ $output == *'::error::The `track` input is required.'* ]]
+  [[ $output == *'::error::The `track` input is required when `update-types` includes `major`.'* ]]
+  [ "$(cat .node-version)" = 24.20.0 ]
+}
+
+@test "fails on the removed track major" {
+  echo 24.20.0 >.node-version
+  export INPUT_TRACK=major
+
+  run "$main"
+
+  [ "$status" -eq 1 ]
+  [[ $output == *'::error::`track: major` was removed.'* ]]
   [ "$(cat .node-version)" = 24.20.0 ]
 }
 

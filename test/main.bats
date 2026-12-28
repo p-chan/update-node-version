@@ -13,10 +13,11 @@ setup() {
   # 2026-12-16T00:00:00Z
   export UPDATE_NODE_VERSION_NOW=1797379200
 
-  unset INPUT_PATH INPUT_COOLDOWN INPUT_UPDATE_TYPES INPUT_PULL_REQUEST_BRANCH INPUT_TOKEN GITHUB_API_URL GITHUB_REPOSITORY RUNNER_OS
+  unset INPUT_PATH INPUT_UPDATE_TYPES INPUT_PULL_REQUEST_BRANCH INPUT_TOKEN GITHUB_API_URL GITHUB_REPOSITORY RUNNER_OS
   # Stay on the current major version unless a test sets a track.
   export INPUT_TRACK=
   export INPUT_UPDATE_TYPES="minor, patch"
+  export INPUT_COOLDOWN=3
 }
 
 # Prints the value of an output, including multiline values.
@@ -107,9 +108,9 @@ output_of() {
   [ "$(output_of updated)" = false ]
 }
 
-@test "uses the latest release when the cooldown is 0" {
+@test "uses the latest release without a cooldown by default" {
   echo 24.20.0 >.node-version
-  export INPUT_COOLDOWN=0
+  unset INPUT_COOLDOWN
 
   run "$main"
 

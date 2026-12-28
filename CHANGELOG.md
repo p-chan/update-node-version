@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/p-chan/update-node-version/compare/v0.5.0...v0.6.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* `cooldown` now defaults to `0` instead of `3`. To keep waiting three days, set `cooldown: 3`.
+
+### Features
+
+* change the default `cooldown` to 0 ([#18](https://github.com/p-chan/update-node-version/issues/18)) ([e6f066e](https://github.com/p-chan/update-node-version/commit/e6f066e385daf50c02408c3e565fa04de778a9e7))
+
 ## [0.5.0](https://github.com/p-chan/update-node-version/compare/v0.4.0...v0.5.0) (2026-12-18)
 
 

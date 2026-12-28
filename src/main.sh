@@ -3,7 +3,7 @@ set -euo pipefail
 
 file=${INPUT_PATH:-.node-version}
 track=${INPUT_TRACK:-}
-cooldown=${INPUT_COOLDOWN:-3}
+cooldown=${INPUT_COOLDOWN:-0}
 update_types=${INPUT_UPDATE_TYPES-major, minor, patch}
 pr_branch=${INPUT_PULL_REQUEST_BRANCH:-}
 token=${INPUT_TOKEN:-}

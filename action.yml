@@ -1,5 +1,5 @@
 name: Update Node Version
-description: Update .node-version to the latest Node.js release, with a release cooldown and security-release awareness.
+description: Update .node-version to the latest Node.js release, with security-release awareness and an optional release cooldown.
 author: P-Chan
 
 branding:
@@ -31,7 +31,7 @@ inputs:
       Days after its release date (UTC) before a release is used, from 0 to 9999.
       Security releases are used without waiting.
     required: false
-    default: "3"
+    default: "0"
   pull-request-branch:
     description: >-
       The branch of the pull request, the same as the one passed to the action that creates it.

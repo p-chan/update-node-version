@@ -2,10 +2,10 @@
 
 English | [日本語](README.ja.md)
 
-A GitHub Action that updates the Node.js version in `.node-version` to the latest release, with a release cooldown and security-release awareness.
+A GitHub Action that updates the Node.js version in `.node-version` to the latest release, with security-release awareness and an optional release cooldown.
 
 - Pins an exact version such as `24.11.1`, so every developer and CI job uses the same Node.js
-- Waits a few days after a release before using it, but applies security releases right away
+- Uses new releases right away, or after a cooldown that security releases skip
 - Lists the vulnerabilities an update fixes, and warns when the major version reaches end-of-life
 - Tells whether the update is major, minor or patch, like Dependabot
 - Runs on Linux runners with only `bash`, `curl` and `jq`
@@ -76,7 +76,7 @@ The `if` condition skips manual runs on other branches, which would otherwise ov
 | `path` | `.node-version` | Path to the version file. Any file in the same format, such as `.nvmrc`, works. |
 | `track` | | Which major version a major update moves to: `lts` or `latest`. Required when `update-types` includes `major`. See [Tracks](#tracks). |
 | `update-types` | `major, minor, patch` | The types of update to apply, separated by commas. The newest release of these types is used, and newer releases of other types are skipped. Set `minor, patch` to stay on the current major version. Before 0.5.0, this was `track: major`: to migrate, remove `track` and remove `major` from `update-types`. |
-| `cooldown` | `3` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. |
+| `cooldown` | `0` | Days after its release date (UTC) before a release is used, from 0 to 9999. Security releases are used without waiting. Before 0.6.0, the default was `3`: to keep it, set `cooldown: 3`. See [Cooldown](#cooldown). |
 | `pull-request-branch` | | The branch of the pull request, the same as the one passed to `peter-evans/create-pull-request`. When set, a version whose pull request was closed without merging is skipped. See [Closed pull requests](#closed-pull-requests). |
 | `token` | `${{ github.token }}` | The token to read the pull requests on `pull-request-branch`. It needs `pull-requests: read`. |
 
@@ -139,9 +139,13 @@ When `pull-request-branch` is set, closing a pull request without merging skips 
 
 ### Cooldown
 
-A release is used only once `cooldown` days have passed since its release date in UTC. If a release turns out to be broken, a fixed release usually follows within a few days, and the cooldown lets you skip the broken one.
+By default, a release is used as soon as it is available. With `cooldown`, a release is used only once that many days have passed since its release date in UTC.
 
-Security releases are the exception. When a newer release is a security release, the action updates to the newest release that is either a security release or past the cooldown. For example, with the default cooldown of 3 days:
+Set `cooldown: 3` if you merge the pull requests automatically. A broken release is sometimes fixed within a few days, such as Node.js 22.5.0, which crashed and was fixed two days later, and the cooldown lets you skip it. It also gives tools that publish Node.js separately, such as the Docker images, time to catch up.
+
+The cooldown can also delay security fixes, because some of them are not marked as security releases. For example, Node.js 26.15.1 fixed [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) as a regular release. That is why there is no cooldown by default.
+
+Releases marked as security releases skip the cooldown. When a newer release is a security release, the action updates to the newest release that is either a security release or past the cooldown. For example, with `cooldown: 3`:
 
 | Release | Released | Security release | |
 | --- | --- | --- | --- |
